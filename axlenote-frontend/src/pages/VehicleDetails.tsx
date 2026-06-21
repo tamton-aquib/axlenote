@@ -6,8 +6,8 @@ import AddVehicleModal from '../components/AddVehicleModal'
 import AddFuelModal from '../components/AddFuelModal'
 import AddReminderModal from '../components/AddReminderModal'
 import AddDocumentModal from '../components/AddDocumentModal'
-import clsx from 'clsx'
 import { StatsGrid, ServiceHistoryTab, FuelLogsTab, RemindersTab, DocumentsTab, AnalyticsTab } from '../components/vehicle'
+import clsx from 'clsx'
 
 type TabType = 'service' | 'fuel' | 'reminders' | 'documents' | 'analytics'
 
@@ -20,6 +20,8 @@ export default function VehicleDetails() {
   const [documents, setDocuments] = useState<Document[]>([])
   const [stats, setStats] = useState<VehicleStats | null>(null)
   const [loading, setLoading] = useState(true)
+  const [fetchError, setFetchError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>('service')
 
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false)
@@ -28,10 +30,57 @@ export default function VehicleDetails() {
   const [isFuelModalOpen, setIsFuelModalOpen] = useState(false)
   const [editingFuel, setEditingFuel] = useState<FuelLog | null>(null)
   const [isReminderModalOpen, setIsReminderModalOpen] = useState(false)
+  const [editingReminder, setEditingReminder] = useState<Reminder | null>(null)
   const [isDocumentModalOpen, setIsDocumentModalOpen] = useState(false)
+
+  const handleDeleteService = async (serviceId: number) => {
+    if (!confirm("Delete this service record?")) return
+    try {
+      const res = await fetch(`/api/v1/services/${serviceId}`, { method: 'DELETE' })
+      if (res.ok) fetchData()
+      else setError("Failed to delete service")
+    } catch (e) { console.error(e) }
+  }
+
+  const handleDeleteFuel = async (fuelId: number) => {
+    if (!confirm("Delete this fuel log?")) return
+    try {
+      const res = await fetch(`/api/v1/fuel/${fuelId}`, { method: 'DELETE' })
+      if (res.ok) fetchData()
+      else setError("Failed to delete fuel log")
+    } catch (e) { console.error(e) }
+  }
+
+  const handleDeleteReminder = async (reminderId: number) => {
+    if (!confirm("Delete this reminder?")) return
+    try {
+      const res = await fetch(`/api/v1/reminders/${reminderId}`, { method: 'DELETE' })
+      if (res.ok) fetchData()
+      else setError("Failed to delete reminder")
+    } catch (e) { console.error(e) }
+  }
+
+  const handleDeleteDocument = async (docId: number) => {
+    if (!confirm("Delete this document?")) return
+    try {
+      const res = await fetch(`/api/v1/documents/${docId}`, { method: 'DELETE' })
+      if (res.ok) fetchData()
+      else setError("Failed to delete document")
+    } catch (e) { console.error(e) }
+  }
+
+  const handleCompleteReminder = async (reminderId: number) => {
+    try {
+      const res = await fetch(`/api/v1/reminders/${reminderId}/complete`, { method: 'PUT' })
+      if (res.ok) fetchData()
+      else setError("Failed to update reminder")
+    } catch (e) { console.error(e) }
+  }
 
   const fetchData = async () => {
     setLoading(true)
+    setFetchError(null)
+    setError(null)
     try {
       const [vRes, sRes, fRes, rRes, dRes, stRes] = await Promise.all([
         fetch(`/api/v1/vehicles/${id}`),
@@ -42,14 +91,20 @@ export default function VehicleDetails() {
         fetch(`/api/v1/vehicles/${id}/stats`),
       ])
 
+      if (!vRes.ok && !sRes.ok && !fRes.ok && !rRes.ok && !dRes.ok && !stRes.ok) {
+        setFetchError("Failed to load vehicle data. The API may be unreachable.")
+      }
+
       if (vRes.ok) setVehicle((await vRes.json()).data)
       if (sRes.ok) setServices((await sRes.json()).data || [])
       if (fRes.ok) setFuelLogs((await fRes.json()).data || [])
       if (rRes.ok) setReminders((await rRes.json()).data || [])
       if (dRes.ok) setDocuments((await dRes.json()).data || [])
       if (stRes.ok) setStats((await stRes.json()).data || null)
+
     } catch (error) {
       console.error(error)
+      setFetchError("Network error. Check your connection and try again.")
     } finally {
       setLoading(false)
     }
@@ -59,39 +114,17 @@ export default function VehicleDetails() {
     if (id) fetchData()
   }, [id])
 
-  const handleDeleteService = async (serviceId: number) => {
-    if (!confirm("Delete this service record?")) return
-    try {
-      const res = await fetch(`/api/v1/services/${serviceId}`, { method: 'DELETE' })
-      if (res.ok) fetchData()
-      else alert("Failed to delete")
-    } catch (e) { console.error(e) }
-  }
-
-  const handleDeleteFuel = async (fuelId: number) => {
-    if (!confirm("Delete this fuel log?")) return
-    try {
-      const res = await fetch(`/api/v1/fuel/${fuelId}`, { method: 'DELETE' })
-      if (res.ok) fetchData()
-      else alert("Failed to delete")
-    } catch (e) { console.error(e) }
-  }
-
-  const handleCompleteReminder = async (reminderId: number) => {
-    try {
-      const res = await fetch(`/api/v1/reminders/${reminderId}/complete`, { method: 'PUT' })
-      if (res.ok) fetchData()
-      else alert("Failed to update")
-    } catch (e) { console.error(e) }
-  }
-
   if (loading) return <div className="text-center py-12 text-neutral-500">Loading details...</div>
   if (!vehicle) return <div className="text-center py-12 text-neutral-500">Vehicle not found</div>
 
   const totalServiceCost = services.reduce((sum, s) => sum + Number(s.cost), 0)
   const totalFuelCost = fuelLogs.reduce((sum, f) => sum + Number(f.total_cost), 0)
   const lifetimeCost = totalServiceCost + totalFuelCost
-  const currentOdometer = Math.max(services[0]?.odometer || 0, fuelLogs[0]?.odometer || 0)
+  const currentOdometer = Math.max(
+    ...services.map(s => s.odometer),
+    ...fuelLogs.map(f => f.odometer),
+    0
+  )
 
   let monthlyCost = 0
   const allDates = [...services.map(s => s.date), ...fuelLogs.map(f => f.date)].map(d => new Date(d).getTime())
@@ -134,9 +167,10 @@ export default function VehicleDetails() {
       />
       <AddReminderModal
         isOpen={isReminderModalOpen}
-        onClose={() => setIsReminderModalOpen(false)}
+        onClose={() => { setIsReminderModalOpen(false); setEditingReminder(null) }}
         onSuccess={fetchData}
         vehicleId={vehicle.id}
+        initialData={editingReminder}
       />
       <AddDocumentModal
         isOpen={isDocumentModalOpen}
@@ -145,7 +179,21 @@ export default function VehicleDetails() {
         vehicleId={vehicle.id}
       />
 
-      {/* Header */}
+      {fetchError && (
+        <div className="mb-6 bg-red-900/20 border border-red-500/30 rounded-xl px-4 py-3 text-red-400 text-sm flex items-center gap-2">
+          <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          <span>{fetchError}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="mb-6 bg-red-900/20 border border-red-500/30 rounded-xl px-4 py-3 text-red-400 text-sm flex items-center gap-2">
+          <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="ml-auto text-red-400 hover:text-red-300 text-lg leading-none">&times;</button>
+        </div>
+      )}
+
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div className="flex items-center gap-4">
           <Link to="/" className="p-2 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/5 text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors">
@@ -194,7 +242,6 @@ export default function VehicleDetails() {
         reminderCount={reminders.length}
       />
 
-      {/* Tabs */}
       <div className="flex space-x-1 border-b border-neutral-200 dark:border-white/5 mb-6 overflow-x-auto">
         {tabs.map(tab => (
           <button
@@ -212,7 +259,6 @@ export default function VehicleDetails() {
         ))}
       </div>
 
-      {/* Tab Content */}
       <div className="bg-white dark:bg-neutral-900/50 border border-neutral-200 dark:border-white/5 rounded-2xl p-6 shadow-sm dark:shadow-none">
         {activeTab === 'service' && (
           <ServiceHistoryTab
@@ -235,6 +281,8 @@ export default function VehicleDetails() {
             reminders={reminders}
             currentOdometer={currentOdometer}
             onComplete={handleCompleteReminder}
+            onEdit={(r) => { setEditingReminder(r); setIsReminderModalOpen(true) }}
+            onDelete={handleDeleteReminder}
           />
         )}
 
@@ -242,6 +290,7 @@ export default function VehicleDetails() {
           <DocumentsTab
             documents={documents}
             onAddDocument={() => setIsDocumentModalOpen(true)}
+            onDelete={handleDeleteDocument}
           />
         )}
 

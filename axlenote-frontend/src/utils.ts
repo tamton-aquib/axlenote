@@ -1,7 +1,6 @@
 export const formatDate = (dateString: string): string => {
     if (!dateString) return 'N/A'
     const date = new Date(dateString)
-    // dd/mm/yyyy
     return new Intl.DateTimeFormat('en-IN', {
         day: '2-digit',
         month: '2-digit',
@@ -9,11 +8,11 @@ export const formatDate = (dateString: string): string => {
     }).format(date)
 }
 
-export const formatCurrency = (amount: number, currency = 'INR'): string => {
-    return new Intl.NumberFormat('en-IN', {
+export const formatCurrency = (amount: number, currency = 'INR', locale = 'en-IN'): string => {
+    return new Intl.NumberFormat(locale, {
         style: 'currency',
         currency: currency,
-        maximumFractionDigits: 2, // Allow up to 2 decimals for cents/paisa
+        maximumFractionDigits: 2,
         minimumFractionDigits: 0
     }).format(amount)
 }

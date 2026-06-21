@@ -38,3 +38,30 @@ func (h *Handler) GetVehicleStats(c *fiber.Ctx) error {
 
 	return c.JSON(fiber.Map{"data": response})
 }
+
+type FleetStatsResponse struct {
+	TotalFuelCost    float64 `json:"total_fuel_cost"`
+	TotalServiceCost float64 `json:"total_service_cost"`
+	TotalLiters      float64 `json:"total_liters"`
+	TotalServices    int64   `json:"total_services"`
+	TotalFuelLogs    int64   `json:"total_fuel_logs"`
+	TotalCost        float64 `json:"total_cost"`
+}
+
+func (h *Handler) GetFleetStats(c *fiber.Ctx) error {
+	stats, err := h.queries.GetFleetStats(c.Context())
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch fleet stats", "details": err.Error()})
+	}
+
+	response := FleetStatsResponse{
+		TotalFuelCost:    stats.TotalFuelCost,
+		TotalServiceCost: stats.TotalServiceCost,
+		TotalLiters:      stats.TotalLiters,
+		TotalServices:    stats.TotalServices,
+		TotalFuelLogs:    stats.TotalFuelLogs,
+		TotalCost:        stats.TotalFuelCost + stats.TotalServiceCost,
+	}
+
+	return c.JSON(fiber.Map{"data": response})
+}

@@ -11,7 +11,15 @@ func (h *Handler) GetConfig(c *fiber.Ctx) error {
 	if currency == "" {
 		currency = "₹"
 	}
+
+	unit := os.Getenv("METRICS_UNIT")
+	if unit == "" {
+		unit = "km"
+	}
+
 	return c.JSON(fiber.Map{
-		"currency": currency,
+		"currency":      currency,
+		"metrics_unit":  unit,
+		"auth_enabled":  isAuthEnabled(),
 	})
 }

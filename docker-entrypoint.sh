@@ -11,8 +11,6 @@ BACKEND_PID=$!
 nginx -g "daemon off;" &
 NGINX_PID=$!
 
-# Wait for any process to exit
-wait -n $BACKEND_PID $NGINX_PID
-
-# Exit with status of process that exited first
+# Wait for any process to exit, then kill the other
+wait $BACKEND_PID $NGINX_PID
 exit $?

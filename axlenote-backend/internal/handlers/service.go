@@ -55,13 +55,25 @@ func (h *Handler) CreateServiceRecord(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid date format, use YYYY-MM-DD"})
 	}
 
+	if req.Odometer <= 0 {
+		return c.Status(400).JSON(fiber.Map{"error": "Odometer must be greater than 0"})
+	}
+
+	today := time.Now().Format("2006-01-02")
+	if req.Date >= today {
+		maxOdo, err := h.queries.GetMaxOdometerByVehicle(c.Context(), sql.NullInt32{Int32: req.VehicleId, Valid: true})
+		if err == nil && maxOdo > 0 && req.Odometer < maxOdo {
+			return c.Status(400).JSON(fiber.Map{"error": "Odometer cannot be less than previous maximum"})
+		}
+	}
+
 	record, err := h.queries.CreateServiceRecord(c.Context(), repository.CreateServiceRecordParams{
 		VehicleID:   sql.NullInt32{Int32: req.VehicleId, Valid: true},
 		Date:        parsedDate,
 		Odometer:    req.Odometer,
-		Cost:        stringToNumeric(req.Cost),
-		Notes:       sql.NullString{String: req.Notes, Valid: req.Notes != ""},
-		ServiceType: sql.NullString{String: req.ServiceType, Valid: req.ServiceType != ""},
+		Cost:        floatToString(req.Cost),
+		Notes:       sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
+		ServiceType: sql.NullString{String: sanitize(req.ServiceType), Valid: req.ServiceType != ""},
 		DocumentUrl: sql.NullString{String: req.DocumentUrl, Valid: req.DocumentUrl != ""},
 	})
 
@@ -72,8 +84,7 @@ func (h *Handler) CreateServiceRecord(c *fiber.Ctx) error {
 	return c.Status(201).JSON(fiber.Map{"data": mapServiceToResponse(record)})
 }
 
-// Helper for decimal
-func stringToNumeric(val float64) string {
+func floatToString(val float64) string {
 	return strconv.FormatFloat(val, 'f', 2, 64)
 }
 
@@ -116,9 +127,9 @@ func (h *Handler) UpdateServiceRecord(c *fiber.Ctx) error {
 		ID:          int32(id),
 		Date:        parsedDate,
 		Odometer:    req.Odometer,
-		Cost:        stringToNumeric(req.Cost),
-		Notes:       sql.NullString{String: req.Notes, Valid: req.Notes != ""},
-		ServiceType: sql.NullString{String: req.ServiceType, Valid: req.ServiceType != ""},
+		Cost:        floatToString(req.Cost),
+		Notes:       sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
+		ServiceType: sql.NullString{String: sanitize(req.ServiceType), Valid: req.ServiceType != ""},
 		DocumentUrl: sql.NullString{String: req.DocumentUrl, Valid: req.DocumentUrl != ""},
 	})
 

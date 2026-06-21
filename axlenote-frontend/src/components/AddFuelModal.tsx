@@ -13,34 +13,35 @@ interface AddFuelModalProps {
 export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, initialData }: AddFuelModalProps) {
     const defaultForm = {
         date: new Date().toISOString().split('T')[0],
-        odometer: '' as any,
-        liters: '' as any,
-        price_per_liter: '' as any,
-        total_cost: '' as any,
-        full_tank: false,
+        odometer: '',
+        liters: '',
+        price_per_liter: '',
+        total_cost: '',
+        full_tank: true,
         notes: '',
     }
 
     const [formData, setFormData] = useState(defaultForm)
     const [loading, setLoading] = useState(false)
+    const [error, setError] = useState<string | null>(null)
 
     useEffect(() => {
         if (isOpen && initialData) {
             setFormData({
                 date: initialData.date.split('T')[0],
-                odometer: initialData.odometer,
-                liters: initialData.liters,
-                price_per_liter: initialData.price_per_liter,
-                total_cost: initialData.total_cost,
+                odometer: String(initialData.odometer),
+                liters: String(initialData.liters),
+                price_per_liter: String(initialData.price_per_liter),
+                total_cost: String(initialData.total_cost),
                 full_tank: initialData.full_tank,
                 notes: initialData.notes
             })
         } else if (isOpen && !initialData) {
             setFormData(defaultForm)
         }
+        setError(null)
     }, [isOpen, initialData])
 
-    // Dynamic Calculation Logic
     const handleChange = (field: 'liters' | 'price' | 'total', value: string) => {
         const newData = { ...formData, [field === 'price' ? 'price_per_liter' : field === 'total' ? 'total_cost' : field]: value }
 
@@ -48,7 +49,6 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
         const liters = parseFloat(newData.liters)
         const total = parseFloat(newData.total_cost)
 
-        // Rule 1: Liters and Price filled -> Caluclate Total
         if ((field === 'liters' || field === 'price') && !isNaN(price) && !isNaN(liters)) {
             newData.total_cost = (liters * price).toFixed(2)
         }
@@ -62,10 +62,8 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
         setFormData(newData)
     }
 
-    // Effect for Full Tank mode
     useEffect(() => {
         if (formData.full_tank) {
-            // Recalculate liters if possible
             const price = parseFloat(formData.price_per_liter)
             const total = parseFloat(formData.total_cost)
             if (!isNaN(price) && !isNaN(total) && price > 0) {
@@ -77,6 +75,7 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         setLoading(true)
+        setError(null)
         try {
             const payload = {
                 vehicle_id: vehicleId,
@@ -102,14 +101,18 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
                 onClose()
                 setFormData(defaultForm)
             } else {
-                alert(`Failed to ${initialData ? 'update' : 'add'} fuel log`)
+                const body = await res.json().catch(() => ({}))
+                setError(body?.error || `Failed to ${initialData ? 'update' : 'add'} fuel log`)
             }
         } catch (error) {
             console.error(error)
+            setError("Network error. Please try again.")
         } finally {
             setLoading(false)
         }
     }
+
+    const inputClass = "w-full bg-transparent border-b border-neutral-200 dark:border-zinc-800 pb-2 text-neutral-900 dark:text-white outline-none focus:border-emerald-500 transition-colors placeholder:text-neutral-400 dark:placeholder:text-zinc-600 font-mono disabled:opacity-50 disabled:cursor-not-allowed"
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title={initialData ? "Edit Fuel Log" : "Log Fuel"}>
@@ -120,9 +123,10 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
                         <input
                             type="date"
                             required
-                            className="w-full bg-transparent border-b border-neutral-200 dark:border-zinc-800 pb-2 text-neutral-900 dark:text-white outline-none focus:border-emerald-500 transition-colors placeholder:text-neutral-400 dark:placeholder:text-zinc-600 font-mono"
+                            className={inputClass}
                             value={formData.date}
                             onChange={e => setFormData({ ...formData, date: e.target.value })}
+                            disabled={loading}
                         />
                     </div>
                     <div className="flex-1">
@@ -131,9 +135,10 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
                             type="number"
                             required
                             placeholder="Current reading"
-                            className="w-full bg-transparent border-b border-neutral-200 dark:border-zinc-800 pb-2 text-neutral-900 dark:text-white outline-none focus:border-emerald-500 transition-colors placeholder:text-neutral-400 dark:placeholder:text-zinc-600 font-mono"
+                            className={inputClass}
                             value={formData.odometer}
                             onChange={e => setFormData({ ...formData, odometer: e.target.value })}
+                            disabled={loading}
                         />
                     </div>
                 </div>
@@ -148,9 +153,10 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
                                 step="0.01"
                                 required
                                 placeholder="Rate"
-                                className="w-full bg-transparent border-b border-neutral-200 dark:border-zinc-800 pb-2 text-neutral-900 dark:text-white outline-none focus:border-emerald-500 transition-colors placeholder:text-neutral-400 dark:placeholder:text-zinc-600 font-mono"
+                                className={inputClass}
                                 value={formData.price_per_liter}
                                 onChange={e => handleChange('price', e.target.value)}
+                                disabled={loading}
                             />
                         </div>
                     </div>
@@ -161,13 +167,12 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
                             step="0.01"
                             required
                             placeholder="Vol"
-                            className={`w-full bg-transparent border-b border-neutral-200 dark:border-zinc-800 pb-2 text-neutral-900 dark:text-white outline-none focus:border-emerald-500 transition-colors placeholder:text-neutral-400 dark:placeholder:text-zinc-600 font-mono ${formData.full_tank ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            className={`${inputClass} ${formData.full_tank ? 'opacity-50 cursor-not-allowed' : ''}`}
                             value={formData.liters}
                             onChange={e => handleChange('liters', e.target.value)}
-                            disabled={formData.full_tank}
+                            disabled={formData.full_tank || loading}
                         />
                     </div>
-
                     <div className="col-span-1">
                         <label className="block text-xs font-bold text-neutral-500 dark:text-zinc-500 uppercase tracking-wider mb-1">Total</label>
                         <div className="flex items-center">
@@ -177,9 +182,10 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
                                 step="0.01"
                                 required
                                 placeholder="Cost"
-                                className="w-full bg-transparent border-b border-neutral-200 dark:border-zinc-800 pb-2 text-neutral-900 dark:text-white outline-none focus:border-emerald-500 transition-colors placeholder:text-neutral-400 dark:placeholder:text-zinc-600 font-bold font-mono"
+                                className={inputClass + " font-bold"}
                                 value={formData.total_cost}
                                 onChange={e => handleChange('total', e.target.value)}
+                                disabled={loading}
                             />
                         </div>
                     </div>
@@ -192,10 +198,12 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
                         id="full_tank"
                         checked={formData.full_tank}
                         onChange={e => setFormData({ ...formData, full_tank: e.target.checked })}
-                        disabled={!formData.full_tank && String(formData.price_per_liter ?? '') !== '' && String(formData.liters ?? '') !== ''}
+                        disabled={(!formData.full_tank && String(formData.price_per_liter ?? '') !== '' && String(formData.liters ?? '') !== '') || loading}
                         className="w-5 h-5 rounded border-neutral-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-emerald-500 focus:ring-emerald-500/50 cursor-pointer accent-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
                     />
                 </div>
+
+                {error && <p className="text-red-400 text-sm text-center">{error}</p>}
 
                 <button
                     type="submit"

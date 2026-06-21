@@ -18,9 +18,10 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
         type: 'bike',
         vin: '',
         license_plate: '',
-        image_url: ''
+        image_url: '',
     })
     const [loading, setLoading] = useState(false)
+    const [error, setError] = useState<string | null>(null)
 
     useEffect(() => {
         if (isOpen && initialData) {
@@ -51,6 +52,7 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         setLoading(true)
+        setError(null)
         try {
             const url = initialData ? `/api/v1/vehicles/${initialData.id}` : '/api/v1/vehicles'
             const method = initialData ? 'PUT' : 'POST'
@@ -67,14 +69,18 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
                     name: '', make: '', model: '', year: new Date().getFullYear(), type: 'bike', vin: '', license_plate: '', image_url: ''
                 })
             } else {
-                alert(initialData ? "Failed to update vehicle" : "Failed to create vehicle")
+                const body = await res.json().catch(() => ({}))
+                setError(body?.error || (initialData ? "Failed to update vehicle" : "Failed to create vehicle"))
             }
         } catch (error) {
             console.error(error)
+            setError("Network error. Please try again.")
         } finally {
             setLoading(false)
         }
     }
+
+    const inputClass = "w-full rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title={initialData ? "Edit Vehicle" : "Add New Vehicle"}>
@@ -84,10 +90,11 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
                     <input
                         type="text"
                         required
-                        className="w-full rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                        className={inputClass}
                         placeholder="e.g. The beast"
                         value={formData.name}
                         onChange={e => setFormData({ ...formData, name: e.target.value })}
+                        disabled={loading}
                     />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
@@ -96,9 +103,10 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
                         <input
                             type="text"
                             required
-                            className="w-full rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                            className={inputClass}
                             value={formData.make}
                             onChange={e => setFormData({ ...formData, make: e.target.value })}
+                            disabled={loading}
                         />
                     </div>
                     <div>
@@ -106,9 +114,10 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
                         <input
                             type="text"
                             required
-                            className="w-full rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                            className={inputClass}
                             value={formData.model}
                             onChange={e => setFormData({ ...formData, model: e.target.value })}
+                            disabled={loading}
                         />
                     </div>
                 </div>
@@ -118,17 +127,19 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
                         <input
                             type="number"
                             required
-                            className="w-full rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                            className={inputClass}
                             value={formData.year}
                             onChange={e => setFormData({ ...formData, year: parseInt(e.target.value) })}
+                            disabled={loading}
                         />
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-neutral-500 dark:text-neutral-400 mb-1">Type</label>
                         <select
-                            className="w-full rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                            className={inputClass}
                             value={formData.type}
                             onChange={e => setFormData({ ...formData, type: e.target.value })}
+                            disabled={loading}
                         >
                             <option value="bike">Motorcycle</option>
                             <option value="car">Car</option>
@@ -136,13 +147,14 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
                     </div>
                 </div>
                 <div>
-                    <label className="block text-sm font-medium text-neutral-500 dark:text-neutral-400 mb-1">Image URL (Optional)</label>
+                    <label className="block text-sm font-medium text-neutral-500 dark:text-neutral-400 mb-1">Image URL <span className="text-neutral-500 dark:text-neutral-600 text-xs">(Optional)</span></label>
                     <input
                         type="url"
-                        className="w-full rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
-                        placeholder="https://example.com/car.jpg"
+                        className={inputClass}
+                        placeholder="https://example.com/vehicle.jpg"
                         value={formData.image_url}
                         onChange={e => setFormData({ ...formData, image_url: e.target.value })}
+                        disabled={loading}
                     />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
@@ -150,25 +162,28 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
                         <label className="block text-sm font-medium text-neutral-500 dark:text-neutral-400 mb-1">VIN (Optional)</label>
                         <input
                             type="text"
-                            className="w-full rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                            className={inputClass}
                             value={formData.vin}
                             onChange={e => setFormData({ ...formData, vin: e.target.value })}
+                            disabled={loading}
                         />
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-neutral-500 dark:text-neutral-400 mb-1">License Plate</label>
                         <input
                             type="text"
-                            className="w-full rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                            className={inputClass}
                             value={formData.license_plate}
                             onChange={e => setFormData({ ...formData, license_plate: e.target.value })}
+                            disabled={loading}
                         />
                     </div>
                 </div>
+                {error && <p className="text-red-400 text-sm text-center">{error}</p>}
                 <button
                     type="submit"
                     disabled={loading}
-                    className="w-full rounded-lg bg-violet-600 px-4 py-2 text-white hover:bg-violet-500 font-medium transition-colors disabled:opacity-50"
+                    className="w-full rounded-lg bg-violet-600 px-4 py-2 text-white hover:bg-violet-500 font-medium transition-colors disabled:opacity-50 cursor-pointer"
                 >
                     {loading ? (initialData ? 'Updating...' : 'Creating...') : (initialData ? 'Save Changes' : 'Add Vehicle')}
                 </button>

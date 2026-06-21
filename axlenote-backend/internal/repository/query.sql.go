@@ -143,7 +143,7 @@ func (q *Queries) CreatePart(ctx context.Context, arg CreatePartParams) (Part, e
 const createReminder = `-- name: CreateReminder :one
 INSERT INTO reminders (vehicle_id, title, due_date, due_odometer, is_recurring, interval_km, interval_months, notes, type)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, vehicle_id, title, due_date, due_odometer, is_recurring, interval_km, interval_months, notes, is_completed, created_at, type
+RETURNING id, vehicle_id, title, due_date, due_odometer, is_recurring, interval_km, interval_months, notes, is_completed, created_at, type, last_notified_at
 `
 
 type CreateReminderParams struct {
@@ -184,6 +184,7 @@ func (q *Queries) CreateReminder(ctx context.Context, arg CreateReminderParams) 
 		&i.IsCompleted,
 		&i.CreatedAt,
 		&i.Type,
+		&i.LastNotifiedAt,
 	)
 	return i, err
 }
@@ -298,6 +299,15 @@ func (q *Queries) DeleteFuelLog(ctx context.Context, id int32) error {
 	return err
 }
 
+const deleteReminder = `-- name: DeleteReminder :exec
+DELETE FROM reminders WHERE id = $1
+`
+
+func (q *Queries) DeleteReminder(ctx context.Context, id int32) error {
+	_, err := q.db.ExecContext(ctx, deleteReminder, id)
+	return err
+}
+
 const deleteServiceRecord = `-- name: DeleteServiceRecord :exec
 DELETE FROM service_records WHERE id = $1
 `
@@ -315,6 +325,75 @@ WHERE id = $1
 func (q *Queries) DeleteVehicle(ctx context.Context, id int32) error {
 	_, err := q.db.ExecContext(ctx, deleteVehicle, id)
 	return err
+}
+
+const getFleetStats = `-- name: GetFleetStats :one
+SELECT
+    (SELECT COALESCE(SUM(total_cost), 0.0)::float8 FROM fuel_logs) AS total_fuel_cost,
+    (SELECT COALESCE(SUM(cost), 0.0)::float8 FROM service_records) AS total_service_cost,
+    (SELECT COALESCE(SUM(liters), 0.0)::float8 FROM fuel_logs) AS total_liters,
+    (SELECT COUNT(*) FROM service_records) AS total_services,
+    (SELECT COUNT(*) FROM fuel_logs) AS total_fuel_logs
+`
+
+type GetFleetStatsRow struct {
+	TotalFuelCost    float64
+	TotalServiceCost float64
+	TotalLiters      float64
+	TotalServices    int64
+	TotalFuelLogs    int64
+}
+
+func (q *Queries) GetFleetStats(ctx context.Context) (GetFleetStatsRow, error) {
+	row := q.db.QueryRowContext(ctx, getFleetStats)
+	var i GetFleetStatsRow
+	err := row.Scan(
+		&i.TotalFuelCost,
+		&i.TotalServiceCost,
+		&i.TotalLiters,
+		&i.TotalServices,
+		&i.TotalFuelLogs,
+	)
+	return i, err
+}
+
+const getMaxOdometerByVehicle = `-- name: GetMaxOdometerByVehicle :one
+SELECT GREATEST(
+    (SELECT COALESCE(MAX(odometer), 0) FROM service_records WHERE service_records.vehicle_id = $1),
+    (SELECT COALESCE(MAX(odometer), 0) FROM fuel_logs WHERE fuel_logs.vehicle_id = $1)
+)::int AS max_odometer
+`
+
+func (q *Queries) GetMaxOdometerByVehicle(ctx context.Context, vehicleID sql.NullInt32) (int32, error) {
+	row := q.db.QueryRowContext(ctx, getMaxOdometerByVehicle, vehicleID)
+	var max_odometer int32
+	err := row.Scan(&max_odometer)
+	return max_odometer, err
+}
+
+const getReminder = `-- name: GetReminder :one
+SELECT id, vehicle_id, title, due_date, due_odometer, is_recurring, interval_km, interval_months, notes, is_completed, created_at, type, last_notified_at FROM reminders WHERE id = $1
+`
+
+func (q *Queries) GetReminder(ctx context.Context, id int32) (Reminder, error) {
+	row := q.db.QueryRowContext(ctx, getReminder, id)
+	var i Reminder
+	err := row.Scan(
+		&i.ID,
+		&i.VehicleID,
+		&i.Title,
+		&i.DueDate,
+		&i.DueOdometer,
+		&i.IsRecurring,
+		&i.IntervalKm,
+		&i.IntervalMonths,
+		&i.Notes,
+		&i.IsCompleted,
+		&i.CreatedAt,
+		&i.Type,
+		&i.LastNotifiedAt,
+	)
+	return i, err
 }
 
 const getVehicle = `-- name: GetVehicle :one
@@ -449,6 +528,46 @@ func (q *Queries) ListFuelLogsByVehicle(ctx context.Context, vehicleID sql.NullI
 	return items, nil
 }
 
+const listFuelLogsByVehicleAsc = `-- name: ListFuelLogsByVehicleAsc :many
+SELECT id, vehicle_id, date, odometer, liters, price_per_liter, total_cost, full_tank, notes, created_at FROM fuel_logs
+WHERE vehicle_id = $1
+ORDER BY date ASC
+`
+
+func (q *Queries) ListFuelLogsByVehicleAsc(ctx context.Context, vehicleID sql.NullInt32) ([]FuelLog, error) {
+	rows, err := q.db.QueryContext(ctx, listFuelLogsByVehicleAsc, vehicleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FuelLog
+	for rows.Next() {
+		var i FuelLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.VehicleID,
+			&i.Date,
+			&i.Odometer,
+			&i.Liters,
+			&i.PricePerLiter,
+			&i.TotalCost,
+			&i.FullTank,
+			&i.Notes,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPartsByServiceRecord = `-- name: ListPartsByServiceRecord :many
 SELECT id, service_record_id, name, part_number, cost, link, created_at FROM parts
 WHERE service_record_id = $1
@@ -486,7 +605,7 @@ func (q *Queries) ListPartsByServiceRecord(ctx context.Context, serviceRecordID 
 }
 
 const listRemindersByVehicle = `-- name: ListRemindersByVehicle :many
-SELECT id, vehicle_id, title, due_date, due_odometer, is_recurring, interval_km, interval_months, notes, is_completed, created_at, type FROM reminders
+SELECT id, vehicle_id, title, due_date, due_odometer, is_recurring, interval_km, interval_months, notes, is_completed, created_at, type, last_notified_at FROM reminders
 WHERE vehicle_id = $1 AND is_completed = FALSE
 ORDER BY due_date ASC
 `
@@ -513,6 +632,7 @@ func (q *Queries) ListRemindersByVehicle(ctx context.Context, vehicleID sql.Null
 			&i.IsCompleted,
 			&i.CreatedAt,
 			&i.Type,
+			&i.LastNotifiedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -655,7 +775,7 @@ const updateReminder = `-- name: UpdateReminder :one
 UPDATE reminders
 SET title = $2, due_date = $3, due_odometer = $4, is_recurring = $5, interval_km = $6, interval_months = $7, notes = $8, type = $9
 WHERE id = $1
-RETURNING id, vehicle_id, title, due_date, due_odometer, is_recurring, interval_km, interval_months, notes, is_completed, created_at, type
+RETURNING id, vehicle_id, title, due_date, due_odometer, is_recurring, interval_km, interval_months, notes, is_completed, created_at, type, last_notified_at
 `
 
 type UpdateReminderParams struct {
@@ -696,8 +816,18 @@ func (q *Queries) UpdateReminder(ctx context.Context, arg UpdateReminderParams) 
 		&i.IsCompleted,
 		&i.CreatedAt,
 		&i.Type,
+		&i.LastNotifiedAt,
 	)
 	return i, err
+}
+
+const updateReminderLastNotified = `-- name: UpdateReminderLastNotified :exec
+UPDATE reminders SET last_notified_at = NOW() WHERE id = $1
+`
+
+func (q *Queries) UpdateReminderLastNotified(ctx context.Context, id int32) error {
+	_, err := q.db.ExecContext(ctx, updateReminderLastNotified, id)
+	return err
 }
 
 const updateServiceRecord = `-- name: UpdateServiceRecord :one

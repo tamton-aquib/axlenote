@@ -67,3 +67,12 @@ export interface VehicleStats {
     total_fuel_logs: number
     total_cost: number
 }
+
+export interface FleetStats {
+    total_fuel_cost: number
+    total_service_cost: number
+    total_liters: number
+    total_services: number
+    total_fuel_logs: number
+    total_cost: number
+}

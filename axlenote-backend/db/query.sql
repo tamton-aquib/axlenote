@@ -67,6 +67,34 @@ ORDER BY due_date ASC;
 -- name: CompleteReminder :exec
 UPDATE reminders SET is_completed = TRUE WHERE id = $1;
 
+-- name: DeleteReminder :exec
+DELETE FROM reminders WHERE id = $1;
+
+-- name: GetReminder :one
+SELECT * FROM reminders WHERE id = $1;
+
+-- name: GetMaxOdometerByVehicle :one
+SELECT GREATEST(
+    (SELECT COALESCE(MAX(odometer), 0) FROM service_records WHERE service_records.vehicle_id = $1),
+    (SELECT COALESCE(MAX(odometer), 0) FROM fuel_logs WHERE fuel_logs.vehicle_id = $1)
+)::int AS max_odometer;
+
+-- name: GetFleetStats :one
+SELECT
+    (SELECT COALESCE(SUM(total_cost), 0.0)::float8 FROM fuel_logs) AS total_fuel_cost,
+    (SELECT COALESCE(SUM(cost), 0.0)::float8 FROM service_records) AS total_service_cost,
+    (SELECT COALESCE(SUM(liters), 0.0)::float8 FROM fuel_logs) AS total_liters,
+    (SELECT COUNT(*) FROM service_records) AS total_services,
+    (SELECT COUNT(*) FROM fuel_logs) AS total_fuel_logs;
+
+-- name: UpdateReminderLastNotified :exec
+UPDATE reminders SET last_notified_at = NOW() WHERE id = $1;
+
+-- name: ListFuelLogsByVehicleAsc :many
+SELECT * FROM fuel_logs
+WHERE vehicle_id = $1
+ORDER BY date ASC;
+
 -- name: CreateServiceRecord :one
 INSERT INTO service_records (
   vehicle_id, date, odometer, cost, notes, service_type, document_url

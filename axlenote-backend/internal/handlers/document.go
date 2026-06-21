@@ -60,11 +60,11 @@ func (h *Handler) CreateDocument(c *fiber.Ctx) error {
 
 	doc, err := h.queries.CreateDocument(c.Context(), repository.CreateDocumentParams{
 		VehicleID:  sql.NullInt32{Int32: req.VehicleID, Valid: true},
-		Name:       req.Name,
-		Type:       sql.NullString{String: req.Type, Valid: req.Type != ""},
-		FileUrl:    req.FileUrl,
+		Name:       sanitize(req.Name),
+		Type:       sql.NullString{String: sanitize(req.Type), Valid: req.Type != ""},
+		FileUrl:    sanitize(req.FileUrl),
 		ExpiryDate: expiryDate,
-		Notes:      sql.NullString{String: req.Notes, Valid: req.Notes != ""},
+		Notes:      sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
 	})
 
 	if err != nil {

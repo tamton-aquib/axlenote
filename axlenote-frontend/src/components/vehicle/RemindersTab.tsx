@@ -5,9 +5,11 @@ interface RemindersTabProps {
   reminders: Reminder[]
   currentOdometer: number
   onComplete: (reminderId: number) => void
+  onEdit?: (reminder: Reminder) => void
+  onDelete?: (reminderId: number) => void
 }
 
-export default function RemindersTab({ reminders, currentOdometer, onComplete }: RemindersTabProps) {
+export default function RemindersTab({ reminders, currentOdometer, onComplete, onEdit, onDelete }: RemindersTabProps) {
   if (reminders.length === 0) {
     return (
       <div className="text-center py-12 text-neutral-500 border-2 border-dashed border-neutral-800 rounded-xl">
@@ -52,9 +54,29 @@ export default function RemindersTab({ reminders, currentOdometer, onComplete }:
                   {urgency === 'warning' && <span className="text-amber-500 text-lg">⏰</span>}
                   {r.title}
                 </h4>
-                {r.is_recurring && (
-                  <span className="text-[10px] uppercase bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 px-1.5 py-0.5 rounded border border-neutral-200 dark:border-neutral-700">Recurring</span>
-                )}
+                <div className="flex items-center gap-1">
+                  {r.is_recurring && (
+                    <span className="text-[10px] uppercase bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 px-1.5 py-0.5 rounded border border-neutral-200 dark:border-neutral-700">Recurring</span>
+                  )}
+                  {onEdit && (
+                    <button
+                      onClick={() => onEdit(r)}
+                      className="p-1 hover:bg-white/10 rounded text-neutral-500 hover:text-white transition-colors opacity-0 group-hover:opacity-100"
+                      title="Edit"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                    </button>
+                  )}
+                  {onDelete && (
+                    <button
+                      onClick={() => onDelete(r.id)}
+                      className="p-1 hover:bg-red-500/10 rounded text-neutral-500 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                      title="Delete"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="space-y-1 text-sm text-neutral-500 dark:text-neutral-400 mb-4">
                 {r.due_date && (

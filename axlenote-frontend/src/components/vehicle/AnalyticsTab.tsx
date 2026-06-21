@@ -179,7 +179,7 @@ export default function AnalyticsTab({ fuelLogs, services, stats }: AnalyticsTab
                       <Cell key={`cell-${index}`} fill={entry.color} stroke="transparent" />
                     ))}
                   </Pie>
-                  <Tooltip contentStyle={chartStyles.tooltip} itemStyle={{ color: theme === 'dark' ? '#e5e5e5' : '#171717' }} formatter={(value: any) => [`₹${Number(value).toLocaleString()}`, 'Cost']} />
+                  <Tooltip contentStyle={chartStyles.tooltip} itemStyle={{ color: theme === 'dark' ? '#e5e5e5' : '#171717' }} formatter={(value: number | undefined) => [`₹${(value || 0).toLocaleString()}`, 'Cost']} />
                   <Legend verticalAlign="bottom" height={36} />
                 </PieChart>
               </ResponsiveContainer>

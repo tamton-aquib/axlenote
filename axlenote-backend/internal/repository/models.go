@@ -56,6 +56,7 @@ type Reminder struct {
 	IsCompleted    sql.NullBool
 	CreatedAt      sql.NullTime
 	Type           sql.NullString
+	LastNotifiedAt sql.NullTime
 }
 
 type ServiceRecord struct {

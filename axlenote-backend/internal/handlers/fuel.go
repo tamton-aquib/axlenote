@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"sort"
 	"strconv"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 
 type CreateFuelLogRequest struct {
 	VehicleID     int32   `json:"vehicle_id"`
-	Date          string  `json:"date"` // YYYY-MM-DD
+	Date          string  `json:"date"`
 	Odometer      int32   `json:"odometer"`
 	Liters        float64 `json:"liters"`
 	PricePerLiter float64 `json:"price_per_liter"`
@@ -30,7 +31,16 @@ type FuelLogResponse struct {
 	TotalCost     float64 `json:"total_cost"`
 	FullTank      bool    `json:"full_tank"`
 	Notes         string  `json:"notes"`
-	Mileage       float64 `json:"mileage"` // Calculated field if possible, or frontend handles it
+	Mileage       float64 `json:"mileage"`
+}
+
+func computeMileage(f repository.FuelLog, prev repository.FuelLog) float64 {
+	liters, _ := strconv.ParseFloat(f.Liters, 64)
+	diff := f.Odometer - prev.Odometer
+	if liters > 0 && diff > 0 {
+		return float64(diff) / liters
+	}
+	return 0
 }
 
 func mapFuelLogToResponse(f repository.FuelLog) FuelLogResponse {
@@ -38,7 +48,6 @@ func mapFuelLogToResponse(f repository.FuelLog) FuelLogResponse {
 	price, _ := strconv.ParseFloat(f.PricePerLiter, 64)
 	total, _ := strconv.ParseFloat(f.TotalCost, 64)
 
-	// Mileage calculation could go here if we had previous log, but for now simple mapping
 	return FuelLogResponse{
 		ID:            f.ID,
 		VehicleID:     f.VehicleID.Int32,
@@ -49,7 +58,7 @@ func mapFuelLogToResponse(f repository.FuelLog) FuelLogResponse {
 		TotalCost:     total,
 		FullTank:      f.FullTank.Bool,
 		Notes:         f.Notes.String,
-		Mileage:       0, // Placeholder
+		Mileage:       0,
 	}
 }
 
@@ -64,15 +73,27 @@ func (h *Handler) CreateFuelLog(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid date format, use YYYY-MM-DD"})
 	}
 
+	if req.Odometer <= 0 {
+		return c.Status(400).JSON(fiber.Map{"error": "Odometer must be greater than 0"})
+	}
+
+	today := time.Now().Format("2006-01-02")
+	if req.Date >= today {
+		maxOdo, err := h.queries.GetMaxOdometerByVehicle(c.Context(), sql.NullInt32{Int32: req.VehicleID, Valid: true})
+		if err == nil && maxOdo > 0 && req.Odometer < maxOdo {
+			return c.Status(400).JSON(fiber.Map{"error": "Odometer cannot be less than previous maximum"})
+		}
+	}
+
 	log, err := h.queries.CreateFuelLog(c.Context(), repository.CreateFuelLogParams{
 		VehicleID:     sql.NullInt32{Int32: req.VehicleID, Valid: true},
 		Date:          parsedDate,
 		Odometer:      req.Odometer,
-		Liters:        stringToNumeric(req.Liters),
-		PricePerLiter: stringToNumeric(req.PricePerLiter),
-		TotalCost:     stringToNumeric(req.TotalCost),
+		Liters:        floatToString(req.Liters),
+		PricePerLiter: floatToString(req.PricePerLiter),
+		TotalCost:     floatToString(req.TotalCost),
 		FullTank:      sql.NullBool{Bool: req.FullTank, Valid: true},
-		Notes:         sql.NullString{String: req.Notes, Valid: req.Notes != ""},
+		Notes:         sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
 	})
 
 	if err != nil {
@@ -88,7 +109,8 @@ func (h *Handler) ListFuelLogs(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid vehicle ID"})
 	}
 
-	logs, err := h.queries.ListFuelLogsByVehicle(c.Context(), sql.NullInt32{Int32: int32(vehicleId), Valid: true})
+	// Fetch ascending for mileage computation
+	logs, err := h.queries.ListFuelLogsByVehicleAsc(c.Context(), sql.NullInt32{Int32: int32(vehicleId), Valid: true})
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch fuel logs"})
 	}
@@ -97,9 +119,6 @@ func (h *Handler) ListFuelLogs(c *fiber.Ctx) error {
 	for i, l := range logs {
 		response[i] = mapFuelLogToResponse(l)
 		
-		// Calculate mileage (km/L) for full tank fills
-		// Mileage = (current odometer - previous odometer) / liters filled
-		// Find the previous log (the one with the closest odometer reading that is less than current)
 		if l.FullTank.Bool {
 			var prevOdometer int32 = 0
 			for _, otherLog := range logs {
@@ -117,6 +136,11 @@ func (h *Handler) ListFuelLogs(c *fiber.Ctx) error {
 			}
 		}
 	}
+
+	// Return in descending order (most recent first)
+	sort.Slice(response, func(i, j int) bool {
+		return response[i].Date > response[j].Date
+	})
 
 	return c.JSON(fiber.Map{"data": response})
 }
@@ -141,11 +165,11 @@ func (h *Handler) UpdateFuelLog(c *fiber.Ctx) error {
 		ID:            int32(id),
 		Date:          parsedDate,
 		Odometer:      req.Odometer,
-		Liters:        stringToNumeric(req.Liters),
-		PricePerLiter: stringToNumeric(req.PricePerLiter),
-		TotalCost:     stringToNumeric(req.TotalCost),
+		Liters:        floatToString(req.Liters),
+		PricePerLiter: floatToString(req.PricePerLiter),
+		TotalCost:     floatToString(req.TotalCost),
 		FullTank:      sql.NullBool{Bool: req.FullTank, Valid: true},
-		Notes:         sql.NullString{String: req.Notes, Valid: req.Notes != ""},
+		Notes:         sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
 	})
 
 	if err != nil {

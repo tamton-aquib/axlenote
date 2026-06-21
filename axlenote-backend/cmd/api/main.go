@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/axlenote/axlenote-backend/internal/handlers"
 	"github.com/axlenote/axlenote-backend/internal/notification"
@@ -16,21 +20,27 @@ import (
 	_ "github.com/lib/pq"
 )
 
+func getEnv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
 func main() {
 	// Database Connection
 	connStr := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		os.Getenv("DB_HOST"),
-		os.Getenv("DB_PORT"),
-		os.Getenv("DB_USER"),
-		os.Getenv("DB_PASSWORD"),
-		os.Getenv("DB_NAME"),
+		getEnv("DB_HOST", "localhost"),
+		getEnv("DB_PORT", "5432"),
+		getEnv("DB_USER", "axleuser"),
+		getEnv("DB_PASSWORD", "axlepass"),
+		getEnv("DB_NAME", "axlenote"),
 	)
 
 	db, err := sql.Open("postgres", connStr)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer db.Close()
 
 	if err := db.Ping(); err != nil {
 		log.Printf("Warning: Database not ready: %v", err)
@@ -44,6 +54,7 @@ func main() {
 		"db/migrations/002_expanded_schema.sql",
 		"db/migrations/003_ensure_schema_columns.sql",
 		"db/migrations/004_documents_and_reminders.sql",
+		"db/migrations/005_reminder_notification.sql",
 	}
 
 	for _, file := range migrationFiles {
@@ -71,16 +82,30 @@ func main() {
 	app := fiber.New()
 
 	// Middleware
-	app.Use(logger.New())
-	app.Use(cors.New())
+	app.Use(logger.New(logger.Config{
+		Next: func(c *fiber.Ctx) bool {
+			return c.Path() == "/health"
+		},
+	}))
+	corsOrigin := getEnv("CORS_ORIGIN", "http://localhost:5173,http://localhost:3000")
+	app.Use(cors.New(cors.Config{
+		AllowOrigins: corsOrigin,
+		AllowMethods: "GET,POST,PUT,DELETE,OPTIONS",
+		AllowHeaders: "Content-Type,Authorization",
+	}))
+
+	// Auth Middleware
+	app.Use(handlers.AuthMiddleware())
 
 	// Routes
 	app.Get("/health", h.HealthCheck)
 
 	// API Group
 	api := app.Group("/api/v1")
+	api.Post("/login", h.Login)
 	api.Get("/vehicles", h.GetVehicles)
 	api.Post("/vehicles", h.CreateVehicle)
+	api.Put("/vehicles/:id", h.UpdateVehicle)
 	api.Get("/vehicles/:id", h.GetVehicle)
 	api.Put("/vehicles/:id", h.UpdateVehicle)
 	api.Delete("/vehicles/:id", h.DeleteVehicle)
@@ -97,15 +122,36 @@ func main() {
 
 	api.Get("/vehicles/:vehicleId/reminders", h.ListReminders)
 	api.Post("/reminders", h.CreateReminder)
+	api.Put("/reminders/:id", h.UpdateReminder)
 	api.Put("/reminders/:id/complete", h.CompleteReminder)
+	api.Delete("/reminders/:id", h.DeleteReminder)
 
 	api.Get("/vehicles/:id/stats", h.GetVehicleStats)
+	api.Get("/fleet/stats", h.GetFleetStats)
 
 	api.Get("/vehicles/:vehicleId/documents", h.ListDocuments)
 	api.Post("/documents", h.CreateDocument)
 	api.Delete("/documents/:id", h.DeleteDocument)
 
 	api.Get("/config", h.GetConfig)
+
+	// Graceful shutdown
+	go func() {
+		sigCh := make(chan os.Signal, 1)
+		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+		<-sigCh
+		log.Println("Shutting down...")
+
+		sched.Stop()
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		if err := app.ShutdownWithContext(ctx); err != nil {
+			log.Printf("Error during shutdown: %v", err)
+		}
+		db.Close()
+	}()
 
 	log.Fatal(app.Listen(":3000"))
 }

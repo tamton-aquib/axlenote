@@ -4,9 +4,10 @@ import { type Document } from '../../types'
 interface DocumentsTabProps {
   documents: Document[]
   onAddDocument: () => void
+  onDelete?: (docId: number) => void
 }
 
-export default function DocumentsTab({ documents, onAddDocument }: DocumentsTabProps) {
+export default function DocumentsTab({ documents, onAddDocument, onDelete }: DocumentsTabProps) {
   if (documents.length === 0) {
     return (
       <div className="text-center py-12 text-neutral-500 border-2 border-dashed border-neutral-800 rounded-xl">
@@ -41,7 +42,18 @@ export default function DocumentsTab({ documents, onAddDocument }: DocumentsTabP
                 <p className="text-neutral-500 text-xs">{d.type} {d.expiry_date && `• Expires ${formatDate(d.expiry_date)}`}</p>
               </div>
             </div>
-            <a href={d.file_url} target="_blank" rel="noopener noreferrer" className="text-violet-500 hover:text-violet-400 text-sm font-medium">View</a>
+            <div className="flex items-center gap-1">
+              <a href={d.file_url} target="_blank" rel="noopener noreferrer" className="text-violet-500 hover:text-violet-400 text-sm font-medium">View</a>
+              {onDelete && (
+                <button
+                  onClick={() => onDelete(d.id)}
+                  className="p-1 hover:bg-red-500/10 rounded text-neutral-500 hover:text-red-500 transition-colors"
+                  title="Delete"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                </button>
+              )}
+            </div>
           </div>
         ))}
       </div>

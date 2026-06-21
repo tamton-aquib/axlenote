@@ -23,6 +23,7 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
     const [formData, setFormData] = useState(defaultForm)
     const [maintenanceItems, setMaintenanceItems] = useState<string[]>([])
     const [loading, setLoading] = useState(false)
+    const [error, setError] = useState<string | null>(null)
 
     useEffect(() => {
         if (isOpen && initialData) {
@@ -38,11 +39,13 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
             setFormData(defaultForm)
             setMaintenanceItems([])
         }
+        setError(null)
     }, [isOpen, initialData])
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         setLoading(true)
+        setError(null)
         try {
             const finalNotes = maintenanceItems.length > 0
                 ? `[Maintenance: ${maintenanceItems.join(', ')}]\n\n${formData.notes}`
@@ -52,7 +55,7 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
                 vehicle_id: vehicleId,
                 ...formData,
                 notes: finalNotes,
-                cost: Number(formData.cost) // Ensure number
+                cost: Number(formData.cost)
             }
 
             const url = initialData ? `/api/v1/services/${initialData.id}` : '/api/v1/services'
@@ -69,14 +72,18 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
                 setFormData(defaultForm)
                 setMaintenanceItems([])
             } else {
-                alert(`Failed to ${initialData ? 'update' : 'add'} service record`)
+                const body = await res.json().catch(() => ({}))
+                setError(body?.error || `Failed to ${initialData ? 'update' : 'add'} service record`)
             }
         } catch (error) {
             console.error(error)
+            setError("Network error. Please try again.")
         } finally {
             setLoading(false)
         }
     }
+
+    const inputClass = "w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title={initialData ? "Edit Service" : "Log Service"}>
@@ -87,9 +94,10 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
                         <input
                             type="date"
                             required
-                            className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                            className={inputClass}
                             value={formData.date}
                             onChange={e => setFormData({ ...formData, date: e.target.value })}
+                            disabled={loading}
                         />
                     </div>
                     <div>
@@ -97,9 +105,10 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
                         <input
                             type="number"
                             required
-                            className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                            className={inputClass}
                             value={formData.odometer}
                             onChange={e => setFormData({ ...formData, odometer: parseInt(e.target.value) })}
+                            disabled={loading}
                         />
                     </div>
                 </div>
@@ -112,18 +121,20 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
                                 type="number"
                                 step="0.01"
                                 required
-                                className="w-full bg-transparent text-neutral-900 dark:text-white focus:outline-none"
+                                className="w-full bg-transparent text-neutral-900 dark:text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                                 value={formData.cost}
                                 onChange={e => setFormData({ ...formData, cost: parseFloat(e.target.value) })}
+                                disabled={loading}
                             />
                         </div>
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-neutral-500 dark:text-zinc-400 mb-1">Type</label>
                         <select
-                            className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50 appearance-none cursor-pointer"
+                            className={inputClass + " appearance-none cursor-pointer"}
                             value={formData.service_type}
                             onChange={e => setFormData({ ...formData, service_type: e.target.value })}
+                            disabled={loading}
                         >
                             <option value="maintenance">Maintenance</option>
                             <option value="repair">Repair</option>
@@ -136,9 +147,10 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
                     <input
                         type="url"
                         placeholder="https://example.com/invoice.pdf"
-                        className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50 placeholder:text-neutral-400 dark:placeholder:text-zinc-700"
+                        className={inputClass + " placeholder:text-neutral-400 dark:placeholder:text-zinc-700"}
                         value={formData.document_url}
                         onChange={e => setFormData({ ...formData, document_url: e.target.value })}
+                        disabled={loading}
                     />
                 </div>
                 {formData.service_type === 'maintenance' && (
@@ -165,12 +177,14 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
                 <div>
                     <label className="block text-sm font-medium text-neutral-500 dark:text-zinc-400 mb-1">Notes</label>
                     <textarea
-                        className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50 min-h-[100px] placeholder:text-neutral-400 dark:placeholder:text-zinc-700"
+                        className={inputClass + " min-h-[100px] placeholder:text-neutral-400 dark:placeholder:text-zinc-700"}
                         placeholder="What else did you do?"
                         value={formData.notes}
                         onChange={e => setFormData({ ...formData, notes: e.target.value })}
+                        disabled={loading}
                     />
                 </div>
+                {error && <p className="text-red-400 text-sm text-center">{error}</p>}
                 <button
                     type="submit"
                     disabled={loading}

@@ -1,50 +1,42 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { type Vehicle } from '../types'
+import { type Vehicle, type FleetStats } from '../types'
 import AddVehicleModal from '../components/AddVehicleModal'
 import CountUp from '../components/CountUp'
+import { useConfig } from '../config'
 
 export default function Dashboard() {
+    const { currency } = useConfig()
     const [vehicles, setVehicles] = useState<Vehicle[]>([])
     const [loading, setLoading] = useState(true)
     const [isModalOpen, setIsModalOpen] = useState(false)
-    const [fleetStats, setFleetStats] = useState<{ totalCost: number, totalFuel: number, totalServices: number }>({ totalCost: 0, totalFuel: 0, totalServices: 0 })
+    const [fleetStats, setFleetStats] = useState<FleetStats | null>(null)
 
-    const fetchVehicles = () => {
+    const fetchData = async () => {
         setLoading(true)
-        fetch('/api/v1/vehicles')
-            .then(res => res.json())
-            .then(async (data) => {
-                const list = data && data.data ? data.data : []
-                setVehicles(list)
+        try {
+            const [vRes, fRes] = await Promise.all([
+                fetch('/api/v1/vehicles'),
+                fetch('/api/v1/fleet/stats'),
+            ])
 
-                // Fetch stats for all vehicles
-                if (list.length > 0) {
-                    let cost = 0, fuel = 0, serv = 0;
-
-                    for (const v of list) {
-                        try {
-                            // Get aggregated totals
-                            const s = await fetch(`/api/v1/vehicles/${v.id}/stats`).then(r => r.json());
-                            if (s.data) {
-                                cost += Number(s.data.total_cost || 0);
-                                fuel += Number(s.data.total_liters || 0);
-                                serv += Number(s.data.total_services || 0);
-                            }
-                        } catch (e) { }
-                    }
-                    setFleetStats({ totalCost: cost, totalFuel: fuel, totalServices: serv })
-                }
-                setLoading(false)
-            })
-            .catch(err => {
-                console.error("Failed to fetch vehicles", err)
-                setLoading(false)
-            })
+            if (vRes.ok) {
+                const data = await vRes.json()
+                setVehicles(data && data.data ? data.data : [])
+            }
+            if (fRes.ok) {
+                const data = await fRes.json()
+                setFleetStats(data && data.data ? data.data : null)
+            }
+        } catch (err) {
+            console.error("Failed to fetch dashboard data", err)
+        } finally {
+            setLoading(false)
+        }
     }
 
     useEffect(() => {
-        fetchVehicles()
+        fetchData()
     }, [])
 
     return (
@@ -52,7 +44,7 @@ export default function Dashboard() {
             <AddVehicleModal
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
-                onSuccess={fetchVehicles}
+                onSuccess={fetchData}
             />
 
             {/* Hero Section */}
@@ -69,14 +61,14 @@ export default function Dashboard() {
                     <div className="bg-white dark:bg-zinc-900 border border-neutral-200 dark:border-white/5 px-6 py-3 rounded-2xl shadow-xl shadow-neutral-200/50 dark:shadow-black/20">
                         <p className="text-[10px] text-neutral-500 dark:text-zinc-500 uppercase font-bold tracking-wider mb-1">Total Fleet Cost</p>
                         <p className="text-2xl font-bold text-neutral-900 dark:text-white font-mono">
-                            <CountUp end={fleetStats.totalCost} prefix="₹" />
+                            <CountUp end={fleetStats?.total_cost || 0} prefix={currency} />
                         </p>
                     </div>
                 </div>
             </div>
 
-            {/* Fleet Overview Cards (if data exists) */}
-            {fleetStats.totalCost > 0 && (
+            {/* Fleet Overview Cards */}
+            {fleetStats && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
                     <div className="bg-gradient-to-br from-white to-neutral-50 dark:from-zinc-900 dark:to-zinc-950 border border-neutral-200 dark:border-white/5 rounded-2xl p-6 relative overflow-hidden group hover:border-violet-500/20 transition-all duration-500 shadow-sm dark:shadow-none">
                         <div className="absolute top-0 right-0 p-4 opacity-10 dark:opacity-20 group-hover:opacity-20 dark:group-hover:opacity-30 transition-opacity">
@@ -84,7 +76,7 @@ export default function Dashboard() {
                         </div>
                         <p className="text-neutral-500 dark:text-zinc-500 text-xs font-bold uppercase tracking-wider mb-2">Fuel Consumed</p>
                         <p className="text-4xl font-bold text-neutral-900 dark:text-white tracking-tight">
-                            <CountUp end={fleetStats.totalFuel} decimals={1} suffix="" /> <span className="text-lg text-neutral-400 dark:text-zinc-600 font-medium">L</span>
+                            <CountUp end={fleetStats.total_liters} decimals={1} suffix="" /> <span className="text-lg text-neutral-400 dark:text-zinc-600 font-medium">L</span>
                         </p>
                     </div>
 
@@ -94,7 +86,7 @@ export default function Dashboard() {
                         </div>
                         <p className="text-neutral-500 dark:text-zinc-500 text-xs font-bold uppercase tracking-wider mb-2">Service Records</p>
                         <p className="text-4xl font-bold text-neutral-900 dark:text-white tracking-tight">
-                            <CountUp end={fleetStats.totalServices} />
+                            <CountUp end={fleetStats.total_services} />
                         </p>
                     </div>
 
@@ -123,7 +115,7 @@ export default function Dashboard() {
                 ) : (
                     <>
                         {vehicles.map(v => (
-                            <Link key={v.id} to={`/vehicle/${v.id}`} className="block h-full card-hover-effect">
+                            <Link key={v.id} to={`/vehicle/${v.id}`} className="block h-full">
                                 <div className="group relative bg-white dark:bg-zinc-900 rounded-3xl p-1 border border-neutral-200 dark:border-white/5 hover:border-violet-500/30 transition-all duration-300 hover:shadow-2xl hover:shadow-violet-500/10 h-full flex flex-col overflow-hidden">
                                     {v.image_url && (
                                         <>

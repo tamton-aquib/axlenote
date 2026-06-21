@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface CountUpProps {
     end: number
@@ -10,32 +10,33 @@ interface CountUpProps {
 
 export default function CountUp({ end, duration = 1000, decimals = 0, prefix = '', suffix = '' }: CountUpProps) {
     const [count, setCount] = useState(0)
+    const rafRef = useRef<number>(0)
 
     useEffect(() => {
+        if (rafRef.current) cancelAnimationFrame(rafRef.current)
+
         let startTime: number | null = null
-        let animationFrameId: number
 
         const animate = (timestamp: number) => {
             if (!startTime) startTime = timestamp
             const progress = timestamp - startTime
             const percentage = Math.min(progress / duration, 1)
-
-            // Ease out quart
             const ease = 1 - Math.pow(1 - percentage, 4)
-
             const currentCount = ease * end
             setCount(currentCount)
 
             if (progress < duration) {
-                animationFrameId = requestAnimationFrame(animate)
+                rafRef.current = requestAnimationFrame(animate)
             } else {
                 setCount(end)
             }
         }
 
-        animationFrameId = requestAnimationFrame(animate)
+        rafRef.current = requestAnimationFrame(animate)
 
-        return () => cancelAnimationFrame(animationFrameId)
+        return () => {
+            if (rafRef.current) cancelAnimationFrame(rafRef.current)
+        }
     }, [end, duration])
 
     return (

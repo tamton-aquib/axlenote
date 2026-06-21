@@ -34,6 +34,10 @@ type VehicleResponse struct {
 }
 
 func mapVehicleToResponse(v repository.Vehicle) VehicleResponse {
+	createdAt := ""
+	if v.CreatedAt.Valid {
+		createdAt = v.CreatedAt.Time.Format(time.RFC3339)
+	}
 	return VehicleResponse{
 		ID:           v.ID,
 		Name:         v.Name,
@@ -44,7 +48,7 @@ func mapVehicleToResponse(v repository.Vehicle) VehicleResponse {
 		Vin:          v.Vin.String,
 		LicensePlate: v.LicensePlate.String,
 		ImageUrl:     v.ImageUrl.String,
-		CreatedAt:    v.CreatedAt.Time.Format(time.RFC3339),
+		CreatedAt:    createdAt,
 	}
 }
 
@@ -59,14 +63,14 @@ func (h *Handler) CreateVehicle(c *fiber.Ctx) error {
 	}
 
 	vehicle, err := h.queries.CreateVehicle(c.Context(), repository.CreateVehicleParams{
-		Name:         req.Name,
-		Make:         sql.NullString{String: req.Make, Valid: req.Make != ""},
-		Model:        sql.NullString{String: req.Model, Valid: req.Model != ""},
+		Name:         sanitize(req.Name),
+		Make:         sql.NullString{String: sanitize(req.Make), Valid: req.Make != ""},
+		Model:        sql.NullString{String: sanitize(req.Model), Valid: req.Model != ""},
 		Year:         sql.NullInt32{Int32: req.Year, Valid: req.Year > 0},
-		Type:         sql.NullString{String: req.Type, Valid: req.Type != ""},
-		Vin:          sql.NullString{String: req.Vin, Valid: req.Vin != ""},
-		LicensePlate: sql.NullString{String: req.LicensePlate, Valid: req.LicensePlate != ""},
-		ImageUrl:     sql.NullString{String: req.ImageUrl, Valid: req.ImageUrl != ""},
+		Type:         sql.NullString{String: sanitize(req.Type), Valid: req.Type != ""},
+		Vin:          sql.NullString{String: sanitize(req.Vin), Valid: req.Vin != ""},
+		LicensePlate: sql.NullString{String: sanitize(req.LicensePlate), Valid: req.LicensePlate != ""},
+		ImageUrl:     sql.NullString{String: sanitize(req.ImageUrl), Valid: req.ImageUrl != ""},
 	})
 
 	if err != nil {
@@ -93,17 +97,20 @@ func (h *Handler) UpdateVehicle(c *fiber.Ctx) error {
 
 	vehicle, err := h.queries.UpdateVehicle(c.Context(), repository.UpdateVehicleParams{
 		ID:           int32(id),
-		Name:         req.Name,
-		Make:         sql.NullString{String: req.Make, Valid: req.Make != ""},
-		Model:        sql.NullString{String: req.Model, Valid: req.Model != ""},
+		Name:         sanitize(req.Name),
+		Make:         sql.NullString{String: sanitize(req.Make), Valid: req.Make != ""},
+		Model:        sql.NullString{String: sanitize(req.Model), Valid: req.Model != ""},
 		Year:         sql.NullInt32{Int32: req.Year, Valid: req.Year > 0},
-		Type:         sql.NullString{String: req.Type, Valid: req.Type != ""},
-		Vin:          sql.NullString{String: req.Vin, Valid: req.Vin != ""},
-		LicensePlate: sql.NullString{String: req.LicensePlate, Valid: req.LicensePlate != ""},
-		ImageUrl:     sql.NullString{String: req.ImageUrl, Valid: req.ImageUrl != ""},
+		Type:         sql.NullString{String: sanitize(req.Type), Valid: req.Type != ""},
+		Vin:          sql.NullString{String: sanitize(req.Vin), Valid: req.Vin != ""},
+		LicensePlate: sql.NullString{String: sanitize(req.LicensePlate), Valid: req.LicensePlate != ""},
+		ImageUrl:     sql.NullString{String: sanitize(req.ImageUrl), Valid: req.ImageUrl != ""},
 	})
 
 	if err != nil {
+		if err == sql.ErrNoRows {
+			return c.Status(404).JSON(fiber.Map{"error": "Vehicle not found"})
+		}
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to update vehicle", "details": err.Error()})
 	}
 

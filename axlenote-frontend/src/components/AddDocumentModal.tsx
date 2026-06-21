@@ -11,16 +11,18 @@ interface AddDocumentModalProps {
 export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId }: AddDocumentModalProps) {
     const [formData, setFormData] = useState({
         name: '',
-        type: 'General', // License, Registration, Insurance, Other
+        type: 'General',
         file_url: '',
         expiry_date: '',
         notes: ''
     })
     const [loading, setLoading] = useState(false)
+    const [error, setError] = useState<string | null>(null)
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         setLoading(true)
+        setError(null)
         try {
             const payload = {
                 vehicle_id: vehicleId,
@@ -43,14 +45,18 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
                     notes: ''
                 })
             } else {
-                alert("Failed to add document")
+                const body = await res.json().catch(() => ({}))
+                setError(body?.error || "Failed to add document")
             }
         } catch (error) {
             console.error(error)
+            setError("Network error. Please try again.")
         } finally {
             setLoading(false)
         }
     }
+
+    const inputClass = "w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50 placeholder:text-neutral-400 dark:placeholder:text-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed"
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Add Document">
@@ -61,9 +67,10 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
                         type="text"
                         required
                         placeholder="e.g. Vehicle Registration"
-                        className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                        className={inputClass}
                         value={formData.name}
                         onChange={e => setFormData({ ...formData, name: e.target.value })}
+                        disabled={loading}
                     />
                 </div>
 
@@ -71,9 +78,10 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
                     <div>
                         <label className="block text-sm font-medium text-neutral-500 dark:text-zinc-400 mb-1">Type</label>
                         <select
-                            className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50 appearance-none cursor-pointer"
+                            className={inputClass + " appearance-none cursor-pointer"}
                             value={formData.type}
                             onChange={e => setFormData({ ...formData, type: e.target.value })}
+                            disabled={loading}
                         >
                             <option value="General">General</option>
                             <option value="Registration">Registration</option>
@@ -86,9 +94,10 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
                         <label className="block text-sm font-medium text-neutral-500 dark:text-zinc-400 mb-1">Expiry Date <span className="text-neutral-500 dark:text-zinc-600 text-xs">(Optional)</span></label>
                         <input
                             type="date"
-                            className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                            className={inputClass}
                             value={formData.expiry_date}
                             onChange={e => setFormData({ ...formData, expiry_date: e.target.value })}
+                            disabled={loading}
                         />
                     </div>
                 </div>
@@ -99,20 +108,24 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
                         type="url"
                         required
                         placeholder="https://..."
-                        className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                        className={inputClass}
                         value={formData.file_url}
                         onChange={e => setFormData({ ...formData, file_url: e.target.value })}
+                        disabled={loading}
                     />
                 </div>
 
                 <div>
                     <label className="block text-sm font-medium text-neutral-500 dark:text-zinc-400 mb-1">Notes</label>
                     <textarea
-                        className="w-full rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-neutral-200 dark:border-white/5 px-4 py-2 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/50 min-h-[80px]"
+                        className={inputClass + " min-h-[80px]"}
                         value={formData.notes}
                         onChange={e => setFormData({ ...formData, notes: e.target.value })}
+                        disabled={loading}
                     />
                 </div>
+
+                {error && <p className="text-red-400 text-sm text-center">{error}</p>}
 
                 <button
                     type="submit"

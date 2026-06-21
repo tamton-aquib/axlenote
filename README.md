@@ -96,19 +96,23 @@ services:
 | `DB_USER` | `axleuser` | Database username |
 | `DB_PASSWORD` | `axlepass` | Database password |
 | `DB_NAME` | `axlenote` | Database name |
+| `CORS_ORIGIN` | `http://localhost:5173,http://localhost:3000` | Comma-separated allowed CORS origins |
+| `APP_PASSWORD` | _(none)_ | Password to protect the app. If set, a login screen is shown on first visit. Leave empty for no auth. |
 | `APP_CURRENCY` | `₹` | Currency symbol displayed in UI (e.g. $, £, €) |
 | `METRICS_UNIT` | `km` | Distance unit (`km` or `miles`) |
 | `TZ` | `Asia/Kolkata` | Timezone for logs and dates |
 
-## A Note on Authentication
+## Authentication
 
-AxleNote does **not** have built-in authentication at the moment. It is designed to be a simple tool managed by a single user.
+AxleNote has built-in password protection. Set the `APP_PASSWORD` environment variable to enable it:
 
-If you plan to expose this to the internet, please put it behind a secure reverse proxy or VPN. Common solutions include:
-- Cloudflare Zero Trust
-- Authelia
-- Authentik
-- Tailscale
+```bash
+export APP_PASSWORD=yourpassword
+```
+
+When enabled, the app shows a login screen on first visit. Authentication uses JWT tokens with 7-day expiry.
+
+> **Note:** This is a simple single-user auth. If `APP_PASSWORD` is empty, no auth is required (the original behavior). For production exposure, putting AxleNote behind a reverse proxy (e.g., Cloudflare Zero Trust, Authelia, Tailscale) is still recommended for additional security.
 
 ## Development
 
