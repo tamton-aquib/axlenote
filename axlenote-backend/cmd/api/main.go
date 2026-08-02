@@ -42,11 +42,18 @@ func main() {
 		log.Fatal(err)
 	}
 
-	if err := db.Ping(); err != nil {
-		log.Printf("Warning: Database not ready: %v", err)
-	} else {
-		log.Println("Connected to Database")
+	// Wait for the database to become ready (e.g. postgres still booting)
+	for i := 1; ; i++ {
+		if err := db.Ping(); err == nil {
+			break
+		} else if i < 15 {
+			log.Printf("Warning: Database not ready (attempt %d/15): %v", i, err)
+			time.Sleep(2 * time.Second)
+		} else {
+			log.Fatalf("Database unreachable after %d attempts: %v", i, err)
+		}
 	}
+	log.Println("Connected to Database")
 
 	// Simple Migration Runner
 	migrationFiles := []string{
@@ -60,15 +67,13 @@ func main() {
 	for _, file := range migrationFiles {
 		schema, err := os.ReadFile(file)
 		if err != nil {
-			log.Printf("Warning: Could not read migration file %s: %v", file, err)
-			continue
+			log.Fatalf("Fatal: Could not read migration file %s: %v", file, err)
 		}
 		_, err = db.Exec(string(schema))
 		if err != nil {
-			log.Printf("Error: Failed to apply migration %s: %v", file, err)
-		} else {
-			log.Printf("Migration %s applied successfully", file)
+			log.Fatalf("Fatal: Failed to apply migration %s: %v", file, err)
 		}
+		log.Printf("Migration %s applied successfully", file)
 	}
 
 	queries := repository.New(db)
@@ -107,7 +112,6 @@ func main() {
 	api.Post("/vehicles", h.CreateVehicle)
 	api.Put("/vehicles/:id", h.UpdateVehicle)
 	api.Get("/vehicles/:id", h.GetVehicle)
-	api.Put("/vehicles/:id", h.UpdateVehicle)
 	api.Delete("/vehicles/:id", h.DeleteVehicle)
 
 	api.Get("/vehicles/:vehicleId/services", h.ListServiceRecords)

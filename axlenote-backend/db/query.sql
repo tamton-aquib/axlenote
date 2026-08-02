@@ -19,13 +19,8 @@ UPDATE vehicles
 SET name = $2, make = $3, model = $4, year = $5, type = $6, vin = $7, license_plate = $8, image_url = $9, updated_at = NOW()
 WHERE id = $1
 RETURNING *;
--- name: UpdateVehicle :one
-UPDATE vehicles
-SET name = $2, make = $3, model = $4, year = $5, type = $6, vin = $7, license_plate = $8, image_url = $9, updated_at = NOW()
-WHERE id = $1
-RETURNING *;
 
--- name: DeleteVehicle :exec
+-- name: DeleteVehicle :execrows
 DELETE FROM vehicles
 WHERE id = $1;
 
@@ -45,7 +40,7 @@ SELECT * FROM fuel_logs
 WHERE vehicle_id = $1
 ORDER BY date DESC;
 
--- name: DeleteFuelLog :exec
+-- name: DeleteFuelLog :execrows
 DELETE FROM fuel_logs WHERE id = $1;
 
 -- name: CreateReminder :one
@@ -64,10 +59,10 @@ SELECT * FROM reminders
 WHERE vehicle_id = $1 AND is_completed = FALSE
 ORDER BY due_date ASC;
 
--- name: CompleteReminder :exec
+-- name: CompleteReminder :execrows
 UPDATE reminders SET is_completed = TRUE WHERE id = $1;
 
--- name: DeleteReminder :exec
+-- name: DeleteReminder :execrows
 DELETE FROM reminders WHERE id = $1;
 
 -- name: GetReminder :one
@@ -114,7 +109,7 @@ SELECT * FROM service_records
 WHERE vehicle_id = $1
 ORDER BY date DESC;
 
--- name: DeleteServiceRecord :exec
+-- name: DeleteServiceRecord :execrows
 DELETE FROM service_records WHERE id = $1;
 
 -- name: CreatePart :one
@@ -148,5 +143,5 @@ SELECT * FROM documents
 WHERE vehicle_id = $1
 ORDER BY created_at DESC;
 
--- name: DeleteDocument :exec
+-- name: DeleteDocument :execrows
 DELETE FROM documents WHERE id = $1;

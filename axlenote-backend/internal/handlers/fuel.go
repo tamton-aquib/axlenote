@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"log"
 	"sort"
 	"strconv"
 	"time"
@@ -34,28 +35,27 @@ type FuelLogResponse struct {
 	Mileage       float64 `json:"mileage"`
 }
 
-func computeMileage(f repository.FuelLog, prev repository.FuelLog) float64 {
-	liters, _ := strconv.ParseFloat(f.Liters, 64)
-	diff := f.Odometer - prev.Odometer
-	if liters > 0 && diff > 0 {
-		return float64(diff) / liters
+func parseFloatField(s string) float64 {
+	if s == "" {
+		return 0
 	}
-	return 0
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		log.Printf("Warning: stored value %q is not a valid number: %v", s, err)
+		return 0
+	}
+	return v
 }
 
 func mapFuelLogToResponse(f repository.FuelLog) FuelLogResponse {
-	liters, _ := strconv.ParseFloat(f.Liters, 64)
-	price, _ := strconv.ParseFloat(f.PricePerLiter, 64)
-	total, _ := strconv.ParseFloat(f.TotalCost, 64)
-
 	return FuelLogResponse{
 		ID:            f.ID,
 		VehicleID:     f.VehicleID.Int32,
 		Date:          f.Date.Format("2006-01-02"),
 		Odometer:      f.Odometer,
-		Liters:        liters,
-		PricePerLiter: price,
-		TotalCost:     total,
+		Liters:        parseFloatField(f.Liters),
+		PricePerLiter: parseFloatField(f.PricePerLiter),
+		TotalCost:     parseFloatField(f.TotalCost),
 		FullTank:      f.FullTank.Bool,
 		Notes:         f.Notes.String,
 		Mileage:       0,
@@ -93,11 +93,11 @@ func (h *Handler) CreateFuelLog(c *fiber.Ctx) error {
 		PricePerLiter: floatToString(req.PricePerLiter),
 		TotalCost:     floatToString(req.TotalCost),
 		FullTank:      sql.NullBool{Bool: req.FullTank, Valid: true},
-		Notes:         sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
+		Notes:         sql.NullString{String: req.Notes, Valid: req.Notes != ""},
 	})
 
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to create fuel log", "details": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to create fuel log"})
 	}
 
 	return c.Status(201).JSON(fiber.Map{"data": mapFuelLogToResponse(log)})
@@ -129,7 +129,7 @@ func (h *Handler) ListFuelLogs(c *fiber.Ctx) error {
 			
 			if prevOdometer > 0 {
 				distance := float64(l.Odometer - prevOdometer)
-				liters, _ := strconv.ParseFloat(l.Liters, 64)
+				liters := parseFloatField(l.Liters)
 				if distance > 0 && liters > 0 {
 					response[i].Mileage = distance / liters
 				}
@@ -169,10 +169,13 @@ func (h *Handler) UpdateFuelLog(c *fiber.Ctx) error {
 		PricePerLiter: floatToString(req.PricePerLiter),
 		TotalCost:     floatToString(req.TotalCost),
 		FullTank:      sql.NullBool{Bool: req.FullTank, Valid: true},
-		Notes:         sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
+		Notes:         sql.NullString{String: req.Notes, Valid: req.Notes != ""},
 	})
 
 	if err != nil {
+		if err == sql.ErrNoRows {
+			return c.Status(404).JSON(fiber.Map{"error": "Fuel log not found"})
+		}
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to update fuel log"})
 	}
 
@@ -185,9 +188,12 @@ func (h *Handler) DeleteFuelLog(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid fuel log ID"})
 	}
 
-	err = h.queries.DeleteFuelLog(c.Context(), int32(id))
+	affected, err := h.queries.DeleteFuelLog(c.Context(), int32(id))
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to delete fuel log"})
+	}
+	if affected == 0 {
+		return c.Status(404).JSON(fiber.Map{"error": "Fuel log not found"})
 	}
 
 	return c.JSON(fiber.Map{"message": "Deleted successfully"})

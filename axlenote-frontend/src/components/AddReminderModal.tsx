@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import Modal from './Modal'
 import { type Reminder } from '../types'
+import { api } from '../api/client'
 
 interface AddReminderModalProps {
     isOpen: boolean
@@ -10,19 +11,19 @@ interface AddReminderModalProps {
     initialData?: Reminder | null
 }
 
-export default function AddReminderModal({ isOpen, onClose, onSuccess, vehicleId, initialData }: AddReminderModalProps) {
-    const defaultForm = {
-        title: '',
-        type: 'Service',
-        due_date: '',
-        due_odometer: 0,
-        is_recurring: false,
-        interval_km: 0,
-        interval_months: 0,
-        notes: '',
-    }
+const createDefaultForm = () => ({
+    title: '',
+    type: 'Service',
+    due_date: '',
+    due_odometer: 0,
+    is_recurring: false,
+    interval_km: 0,
+    interval_months: 0,
+    notes: '',
+})
 
-    const [formData, setFormData] = useState(defaultForm)
+export default function AddReminderModal({ isOpen, onClose, onSuccess, vehicleId, initialData }: AddReminderModalProps) {
+    const [formData, setFormData] = useState(createDefaultForm)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -39,7 +40,7 @@ export default function AddReminderModal({ isOpen, onClose, onSuccess, vehicleId
                 notes: initialData.notes,
             })
         } else if (isOpen && !initialData) {
-            setFormData(defaultForm)
+            setFormData(createDefaultForm())
         }
         setError(null)
     }, [isOpen, initialData])
@@ -55,24 +56,18 @@ export default function AddReminderModal({ isOpen, onClose, onSuccess, vehicleId
             }
 
             const url = initialData ? `/api/v1/reminders/${initialData.id}` : '/api/v1/reminders'
-            const method = initialData ? 'PUT' : 'POST'
 
-            const res = await fetch(url, {
-                method: method,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            })
-            if (res.ok) {
-                onSuccess()
-                onClose()
-                setFormData(defaultForm)
+            if (initialData) {
+                await api.put(url, payload)
             } else {
-                const body = await res.json().catch(() => ({}))
-                setError(body?.error || "Failed to save reminder")
+                await api.post(url, payload)
             }
+            onSuccess()
+            onClose()
+            setFormData(createDefaultForm())
         } catch (error) {
             console.error(error)
-            setError("Network error. Please try again.")
+            setError(error instanceof Error ? error.message : "Network error. Please try again.")
         } finally {
             setLoading(false)
         }

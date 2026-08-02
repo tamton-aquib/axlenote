@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Modal from './Modal'
+import { api } from '../api/client'
 
 interface AddDocumentModalProps {
     isOpen: boolean
@@ -29,28 +30,19 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
                 ...formData
             }
 
-            const res = await fetch('/api/v1/documents', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+            await api.post('/api/v1/documents', payload)
+            onSuccess()
+            onClose()
+            setFormData({
+                name: '',
+                type: 'General',
+                file_url: '',
+                expiry_date: '',
+                notes: ''
             })
-            if (res.ok) {
-                onSuccess()
-                onClose()
-                setFormData({
-                    name: '',
-                    type: 'General',
-                    file_url: '',
-                    expiry_date: '',
-                    notes: ''
-                })
-            } else {
-                const body = await res.json().catch(() => ({}))
-                setError(body?.error || "Failed to add document")
-            }
         } catch (error) {
             console.error(error)
-            setError("Network error. Please try again.")
+            setError(error instanceof Error ? error.message : "Network error. Please try again.")
         } finally {
             setLoading(false)
         }

@@ -31,13 +31,12 @@ type ServiceRecordResponse struct {
 }
 
 func mapServiceToResponse(s repository.ServiceRecord) ServiceRecordResponse {
-	cost, _ := strconv.ParseFloat(s.Cost, 64)
 	return ServiceRecordResponse{
 		ID:          s.ID,
 		VehicleID:   s.VehicleID.Int32,
 		Date:        s.Date.Format("2006-01-02"),
 		Odometer:    s.Odometer,
-		Cost:        cost,
+		Cost:        parseFloatField(s.Cost),
 		Notes:       s.Notes.String,
 		ServiceType: s.ServiceType.String,
 		DocumentUrl: s.DocumentUrl.String, // Now available from query gen
@@ -72,13 +71,13 @@ func (h *Handler) CreateServiceRecord(c *fiber.Ctx) error {
 		Date:        parsedDate,
 		Odometer:    req.Odometer,
 		Cost:        floatToString(req.Cost),
-		Notes:       sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
-		ServiceType: sql.NullString{String: sanitize(req.ServiceType), Valid: req.ServiceType != ""},
+		Notes:       sql.NullString{String: req.Notes, Valid: req.Notes != ""},
+		ServiceType: sql.NullString{String: req.ServiceType, Valid: req.ServiceType != ""},
 		DocumentUrl: sql.NullString{String: req.DocumentUrl, Valid: req.DocumentUrl != ""},
 	})
 
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to create service record", "details": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to create service record"})
 	}
 
 	return c.Status(201).JSON(fiber.Map{"data": mapServiceToResponse(record)})
@@ -128,12 +127,15 @@ func (h *Handler) UpdateServiceRecord(c *fiber.Ctx) error {
 		Date:        parsedDate,
 		Odometer:    req.Odometer,
 		Cost:        floatToString(req.Cost),
-		Notes:       sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
-		ServiceType: sql.NullString{String: sanitize(req.ServiceType), Valid: req.ServiceType != ""},
+		Notes:       sql.NullString{String: req.Notes, Valid: req.Notes != ""},
+		ServiceType: sql.NullString{String: req.ServiceType, Valid: req.ServiceType != ""},
 		DocumentUrl: sql.NullString{String: req.DocumentUrl, Valid: req.DocumentUrl != ""},
 	})
 
 	if err != nil {
+		if err == sql.ErrNoRows {
+			return c.Status(404).JSON(fiber.Map{"error": "Service record not found"})
+		}
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to update service record"})
 	}
 
@@ -146,9 +148,12 @@ func (h *Handler) DeleteServiceRecord(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid service ID"})
 	}
 
-	err = h.queries.DeleteServiceRecord(c.Context(), int32(id))
+	affected, err := h.queries.DeleteServiceRecord(c.Context(), int32(id))
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to delete service record"})
+	}
+	if affected == 0 {
+		return c.Status(404).JSON(fiber.Map{"error": "Service record not found"})
 	}
 
 	return c.JSON(fiber.Map{"message": "Deleted successfully"})

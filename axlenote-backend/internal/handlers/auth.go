@@ -3,6 +3,7 @@ package handlers
 import (
 	"crypto/subtle"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -17,6 +18,45 @@ type LoginResponse struct {
 	Token string `json:"token"`
 }
 
+// loginLimiter is a simple in-memory sliding-window limiter for login attempts.
+type loginLimiter struct {
+	mu       sync.Mutex
+	attempts map[string][]time.Time
+	max      int
+	window   time.Duration
+}
+
+func newLoginLimiter(max int, window time.Duration) *loginLimiter {
+	return &loginLimiter{
+		attempts: make(map[string][]time.Time),
+		max:      max,
+		window:   window,
+	}
+}
+
+// allow reports whether the IP may attempt a login now.
+func (l *loginLimiter) allow(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	now := time.Now()
+	cutoff := now.Add(-l.window)
+	recent := l.attempts[ip][:0]
+	for _, t := range l.attempts[ip] {
+		if t.After(cutoff) {
+			recent = append(recent, t)
+		}
+	}
+	if len(recent) >= l.max {
+		l.attempts[ip] = recent
+		return false
+	}
+	l.attempts[ip] = append(recent, now)
+	return true
+}
+
+var loginRateLimit = newLoginLimiter(5, time.Minute)
+
 func getJWTSecret() []byte {
 	password := os.Getenv("APP_PASSWORD")
 	if password == "" {
@@ -30,6 +70,10 @@ func isAuthEnabled() bool {
 }
 
 func (h *Handler) Login(c *fiber.Ctx) error {
+	if !loginRateLimit.allow(c.IP()) {
+		return c.Status(429).JSON(fiber.Map{"error": "Too many login attempts, try again later"})
+	}
+
 	var req LoginRequest
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid request body"})

@@ -69,17 +69,17 @@ func (h *Handler) CreateReminder(c *fiber.Ctx) error {
 
 	reminder, err := h.queries.CreateReminder(c.Context(), repository.CreateReminderParams{
 		VehicleID:      sql.NullInt32{Int32: req.VehicleID, Valid: true},
-		Title:          sanitize(req.Title),
+		Title:          req.Title,
 		DueDate:        dueDate,
 		DueOdometer:    sql.NullInt32{Int32: req.DueOdometer, Valid: req.DueOdometer > 0},
 		IsRecurring:    sql.NullBool{Bool: req.IsRecurring, Valid: true},
 		IntervalKm:     sql.NullInt32{Int32: req.IntervalKm, Valid: req.IntervalKm > 0},
 		IntervalMonths: sql.NullInt32{Int32: req.IntervalMonths, Valid: req.IntervalMonths > 0},
-		Notes:          sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
+		Notes:          sql.NullString{String: req.Notes, Valid: req.Notes != ""},
 	})
 
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to create reminder", "details": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to create reminder"})
 	}
 
 	return c.Status(201).JSON(fiber.Map{"data": mapReminderToResponse(reminder)})
@@ -106,20 +106,20 @@ func (h *Handler) UpdateReminder(c *fiber.Ctx) error {
 
 	reminder, err := h.queries.UpdateReminder(c.Context(), repository.UpdateReminderParams{
 		ID:             int32(id),
-		Title:          sanitize(req.Title),
+		Title:          req.Title,
 		DueDate:        dueDate,
 		DueOdometer:    sql.NullInt32{Int32: req.DueOdometer, Valid: req.DueOdometer > 0},
 		IsRecurring:    sql.NullBool{Bool: req.IsRecurring, Valid: true},
 		IntervalKm:     sql.NullInt32{Int32: req.IntervalKm, Valid: req.IntervalKm > 0},
 		IntervalMonths: sql.NullInt32{Int32: req.IntervalMonths, Valid: req.IntervalMonths > 0},
-		Notes:          sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
+		Notes:          sql.NullString{String: req.Notes, Valid: req.Notes != ""},
 	})
 
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return c.Status(404).JSON(fiber.Map{"error": "Reminder not found"})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to update reminder", "details": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to update reminder"})
 	}
 
 	return c.JSON(fiber.Map{"data": mapReminderToResponse(reminder)})
@@ -131,9 +131,12 @@ func (h *Handler) DeleteReminder(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid reminder ID"})
 	}
 
-	err = h.queries.DeleteReminder(c.Context(), int32(id))
+	affected, err := h.queries.DeleteReminder(c.Context(), int32(id))
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to delete reminder"})
+	}
+	if affected == 0 {
+		return c.Status(404).JSON(fiber.Map{"error": "Reminder not found"})
 	}
 
 	return c.JSON(fiber.Map{"message": "Reminder deleted"})
@@ -172,7 +175,7 @@ func (h *Handler) CompleteReminder(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
 
-	err = h.queries.CompleteReminder(c.Context(), int32(id))
+	_, err = h.queries.CompleteReminder(c.Context(), int32(id))
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to complete reminder"})
 	}
@@ -202,7 +205,7 @@ func (h *Handler) CompleteReminder(c *fiber.Ctx) error {
 			Notes:          reminder.Notes,
 		})
 		if err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Failed to spawn next reminder", "details": err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "Failed to spawn next reminder"})
 		}
 	}
 

@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
 import { getToken, setToken as storeToken } from './token'
+import { api } from '../api/client'
 import LoginPage from '../components/LoginPage'
 
 interface AuthContextType {
@@ -28,8 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [loginLoading, setLoginLoading] = useState(false)
 
     useEffect(() => {
-        fetch('/api/v1/config')
-            .then(r => r.json())
+        api.get<{ auth_enabled: boolean }>('/api/v1/config')
             .then(data => setAuthEnabled(data.auth_enabled || false))
             .catch(() => setAuthEnabled(false))
     }, [])
@@ -38,16 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoginLoading(true)
         setLoginError(null)
         try {
-            const res = await fetch('/api/v1/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ password }),
-            })
-            if (!res.ok) {
-                const body = await res.json().catch(() => ({}))
-                throw new Error(body?.error || 'Login failed')
-            }
-            const data = await res.json()
+            const data = await api.post<{ data: { token: string } }>('/api/v1/login', { password })
             storeToken(data.data.token)
             setTokenState(data.data.token)
         } catch (err) {

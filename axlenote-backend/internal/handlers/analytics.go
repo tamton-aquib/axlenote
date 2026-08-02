@@ -24,7 +24,7 @@ func (h *Handler) GetVehicleStats(c *fiber.Ctx) error {
 
 	stats, err := h.queries.GetVehicleStats(c.Context(), sql.NullInt32{Int32: int32(id), Valid: true})
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch stats", "details": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch stats"})
 	}
 
 	response := AnalyticsResponse{
@@ -51,7 +51,7 @@ type FleetStatsResponse struct {
 func (h *Handler) GetFleetStats(c *fiber.Ctx) error {
 	stats, err := h.queries.GetFleetStats(c.Context())
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch fleet stats", "details": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch fleet stats"})
 	}
 
 	response := FleetStatsResponse{

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { type Vehicle, type ServiceRecord, type FuelLog, type Reminder, type VehicleStats, type Document } from '../types'
 import AddServiceModal from '../components/AddServiceModal'
@@ -7,6 +7,7 @@ import AddFuelModal from '../components/AddFuelModal'
 import AddReminderModal from '../components/AddReminderModal'
 import AddDocumentModal from '../components/AddDocumentModal'
 import { StatsGrid, ServiceHistoryTab, FuelLogsTab, RemindersTab, DocumentsTab, AnalyticsTab } from '../components/vehicle'
+import { api } from '../api/client'
 import clsx from 'clsx'
 
 type TabType = 'service' | 'fuel' | 'reminders' | 'documents' | 'analytics'
@@ -36,83 +37,78 @@ export default function VehicleDetails() {
   const handleDeleteService = async (serviceId: number) => {
     if (!confirm("Delete this service record?")) return
     try {
-      const res = await fetch(`/api/v1/services/${serviceId}`, { method: 'DELETE' })
-      if (res.ok) fetchData()
-      else setError("Failed to delete service")
-    } catch (e) { console.error(e) }
+      await api.del(`/api/v1/services/${serviceId}`)
+      fetchData()
+    } catch (e) { setError(e instanceof Error ? e.message : "Failed to delete service") }
   }
 
   const handleDeleteFuel = async (fuelId: number) => {
     if (!confirm("Delete this fuel log?")) return
     try {
-      const res = await fetch(`/api/v1/fuel/${fuelId}`, { method: 'DELETE' })
-      if (res.ok) fetchData()
-      else setError("Failed to delete fuel log")
-    } catch (e) { console.error(e) }
+      await api.del(`/api/v1/fuel/${fuelId}`)
+      fetchData()
+    } catch (e) { setError(e instanceof Error ? e.message : "Failed to delete fuel log") }
   }
 
   const handleDeleteReminder = async (reminderId: number) => {
     if (!confirm("Delete this reminder?")) return
     try {
-      const res = await fetch(`/api/v1/reminders/${reminderId}`, { method: 'DELETE' })
-      if (res.ok) fetchData()
-      else setError("Failed to delete reminder")
-    } catch (e) { console.error(e) }
+      await api.del(`/api/v1/reminders/${reminderId}`)
+      fetchData()
+    } catch (e) { setError(e instanceof Error ? e.message : "Failed to delete reminder") }
   }
 
   const handleDeleteDocument = async (docId: number) => {
     if (!confirm("Delete this document?")) return
     try {
-      const res = await fetch(`/api/v1/documents/${docId}`, { method: 'DELETE' })
-      if (res.ok) fetchData()
-      else setError("Failed to delete document")
-    } catch (e) { console.error(e) }
+      await api.del(`/api/v1/documents/${docId}`)
+      fetchData()
+    } catch (e) { setError(e instanceof Error ? e.message : "Failed to delete document") }
   }
 
   const handleCompleteReminder = async (reminderId: number) => {
     try {
-      const res = await fetch(`/api/v1/reminders/${reminderId}/complete`, { method: 'PUT' })
-      if (res.ok) fetchData()
-      else setError("Failed to update reminder")
-    } catch (e) { console.error(e) }
+      await api.put(`/api/v1/reminders/${reminderId}/complete`)
+      fetchData()
+    } catch (e) { setError(e instanceof Error ? e.message : "Failed to update reminder") }
   }
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true)
     setFetchError(null)
     setError(null)
     try {
-      const [vRes, sRes, fRes, rRes, dRes, stRes] = await Promise.all([
-        fetch(`/api/v1/vehicles/${id}`),
-        fetch(`/api/v1/vehicles/${id}/services`),
-        fetch(`/api/v1/vehicles/${id}/fuel`),
-        fetch(`/api/v1/vehicles/${id}/reminders`),
-        fetch(`/api/v1/vehicles/${id}/documents`),
-        fetch(`/api/v1/vehicles/${id}/stats`),
+      const [vRes, sRes, fRes, rRes, dRes, stRes] = await Promise.allSettled([
+        api.get<{ data: Vehicle }>(`/api/v1/vehicles/${id}`),
+        api.get<{ data: ServiceRecord[] }>(`/api/v1/vehicles/${id}/services`),
+        api.get<{ data: FuelLog[] }>(`/api/v1/vehicles/${id}/fuel`),
+        api.get<{ data: Reminder[] }>(`/api/v1/vehicles/${id}/reminders`),
+        api.get<{ data: Document[] }>(`/api/v1/vehicles/${id}/documents`),
+        api.get<{ data: VehicleStats }>(`/api/v1/vehicles/${id}/stats`),
       ])
 
-      if (!vRes.ok && !sRes.ok && !fRes.ok && !rRes.ok && !dRes.ok && !stRes.ok) {
+      if (vRes.status === 'fulfilled') setVehicle(vRes.value.data)
+      if (sRes.status === 'fulfilled') setServices(sRes.value.data || [])
+      if (fRes.status === 'fulfilled') setFuelLogs(fRes.value.data || [])
+      if (rRes.status === 'fulfilled') setReminders(rRes.value.data || [])
+      if (dRes.status === 'fulfilled') setDocuments(dRes.value.data || [])
+      if (stRes.status === 'fulfilled') setStats(stRes.value.data || null)
+
+      if (vRes.status === 'rejected' && sRes.status === 'rejected' && fRes.status === 'rejected'
+        && rRes.status === 'rejected' && dRes.status === 'rejected' && stRes.status === 'rejected') {
         setFetchError("Failed to load vehicle data. The API may be unreachable.")
       }
-
-      if (vRes.ok) setVehicle((await vRes.json()).data)
-      if (sRes.ok) setServices((await sRes.json()).data || [])
-      if (fRes.ok) setFuelLogs((await fRes.json()).data || [])
-      if (rRes.ok) setReminders((await rRes.json()).data || [])
-      if (dRes.ok) setDocuments((await dRes.json()).data || [])
-      if (stRes.ok) setStats((await stRes.json()).data || null)
-
     } catch (error) {
       console.error(error)
       setFetchError("Network error. Check your connection and try again.")
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
 
   useEffect(() => {
     if (id) fetchData()
-  }, [id])
+  }, [id, fetchData])
 
   if (loading) return <div className="text-center py-12 text-neutral-500">Loading details...</div>
   if (!vehicle) return <div className="text-center py-12 text-neutral-500">Vehicle not found</div>

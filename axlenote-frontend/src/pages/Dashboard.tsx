@@ -4,6 +4,7 @@ import { type Vehicle, type FleetStats } from '../types'
 import AddVehicleModal from '../components/AddVehicleModal'
 import CountUp from '../components/CountUp'
 import { useConfig } from '../config'
+import { api } from '../api/client'
 
 export default function Dashboard() {
     const { currency } = useConfig()
@@ -15,18 +16,16 @@ export default function Dashboard() {
     const fetchData = async () => {
         setLoading(true)
         try {
-            const [vRes, fRes] = await Promise.all([
-                fetch('/api/v1/vehicles'),
-                fetch('/api/v1/fleet/stats'),
+            const [vRes, fRes] = await Promise.allSettled([
+                api.get<{ data: Vehicle[] }>('/api/v1/vehicles'),
+                api.get<{ data: FleetStats }>('/api/v1/fleet/stats'),
             ])
 
-            if (vRes.ok) {
-                const data = await vRes.json()
-                setVehicles(data && data.data ? data.data : [])
+            if (vRes.status === 'fulfilled') {
+                setVehicles(vRes.value.data || [])
             }
-            if (fRes.ok) {
-                const data = await fRes.json()
-                setFleetStats(data && data.data ? data.data : null)
+            if (fRes.status === 'fulfilled') {
+                setFleetStats(fRes.value.data || null)
             }
         } catch (err) {
             console.error("Failed to fetch dashboard data", err)

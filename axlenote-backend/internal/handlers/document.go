@@ -60,15 +60,15 @@ func (h *Handler) CreateDocument(c *fiber.Ctx) error {
 
 	doc, err := h.queries.CreateDocument(c.Context(), repository.CreateDocumentParams{
 		VehicleID:  sql.NullInt32{Int32: req.VehicleID, Valid: true},
-		Name:       sanitize(req.Name),
-		Type:       sql.NullString{String: sanitize(req.Type), Valid: req.Type != ""},
-		FileUrl:    sanitize(req.FileUrl),
+		Name:       req.Name,
+		Type:       sql.NullString{String: req.Type, Valid: req.Type != ""},
+		FileUrl:    req.FileUrl,
 		ExpiryDate: expiryDate,
-		Notes:      sql.NullString{String: sanitize(req.Notes), Valid: req.Notes != ""},
+		Notes:      sql.NullString{String: req.Notes, Valid: req.Notes != ""},
 	})
 
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to create document", "details": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to create document"})
 	}
 
 	return c.Status(201).JSON(fiber.Map{"data": mapDocumentToResponse(doc)})
@@ -99,9 +99,12 @@ func (h *Handler) DeleteDocument(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid document ID"})
 	}
 
-	err = h.queries.DeleteDocument(c.Context(), int32(id))
+	affected, err := h.queries.DeleteDocument(c.Context(), int32(id))
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to delete document"})
+	}
+	if affected == 0 {
+		return c.Status(404).JSON(fiber.Map{"error": "Document not found"})
 	}
 	return c.JSON(fiber.Map{"message": "Deleted"})
 }

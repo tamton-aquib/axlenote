@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import Modal from './Modal'
 import { type ServiceRecord } from '../types'
+import { api } from '../api/client'
 
 interface AddServiceModalProps {
     isOpen: boolean
@@ -10,17 +11,17 @@ interface AddServiceModalProps {
     initialData?: ServiceRecord | null
 }
 
-export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId, initialData }: AddServiceModalProps) {
-    const defaultForm = {
-        date: new Date().toISOString().split('T')[0],
-        odometer: 0,
-        cost: 0.0,
-        notes: '',
-        service_type: 'maintenance',
-        document_url: ''
-    }
+const createDefaultForm = () => ({
+    date: new Date().toISOString().split('T')[0],
+    odometer: 0,
+    cost: 0.0,
+    notes: '',
+    service_type: 'maintenance',
+    document_url: ''
+})
 
-    const [formData, setFormData] = useState(defaultForm)
+export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId, initialData }: AddServiceModalProps) {
+    const [formData, setFormData] = useState(createDefaultForm)
     const [maintenanceItems, setMaintenanceItems] = useState<string[]>([])
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -36,7 +37,7 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
                 document_url: initialData.document_url || ''
             })
         } else if (isOpen && !initialData) {
-            setFormData(defaultForm)
+            setFormData(createDefaultForm())
             setMaintenanceItems([])
         }
         setError(null)
@@ -59,25 +60,19 @@ export default function AddServiceModal({ isOpen, onClose, onSuccess, vehicleId,
             }
 
             const url = initialData ? `/api/v1/services/${initialData.id}` : '/api/v1/services'
-            const method = initialData ? 'PUT' : 'POST'
 
-            const res = await fetch(url, {
-                method: method,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            })
-            if (res.ok) {
-                onSuccess()
-                onClose()
-                setFormData(defaultForm)
-                setMaintenanceItems([])
+            if (initialData) {
+                await api.put(url, payload)
             } else {
-                const body = await res.json().catch(() => ({}))
-                setError(body?.error || `Failed to ${initialData ? 'update' : 'add'} service record`)
+                await api.post(url, payload)
             }
+            onSuccess()
+            onClose()
+            setFormData(createDefaultForm())
+            setMaintenanceItems([])
         } catch (error) {
             console.error(error)
-            setError("Network error. Please try again.")
+            setError(error instanceof Error ? error.message : "Network error. Please try again.")
         } finally {
             setLoading(false)
         }

@@ -1,11 +1,15 @@
 ## graphify
 
-This project has a graphify plugin configured (`.opencode/opencode.json`). Run `graphify generate .` first if `graphify-out/` doesn't exist.
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
 
 Rules:
-- Before answering architecture or codebase questions, read `graphify-out/GRAPH_REPORT.md` for god nodes and community structure (if generated)
-- For cross-module "how does X relate to Y" questions, prefer `graphify query`, `graphify path`, or `graphify explain` over grep
-- After modifying code files, run `graphify update .` to keep the graph current (AST-only, no API cost)
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 
 ## Architecture
 
@@ -24,13 +28,18 @@ Frontend: React 19 + Vite + TypeScript (strict) + Tailwind CSS v4 + React Router
 
 ### Migrations
 
-Applied inline at startup in `cmd/api/main.go:42-47` — no migration CLI. Adding a new migration requires:
+Applied inline at startup in `cmd/api/main.go` — no migration CLI. The backend retries the DB connection at startup (15 attempts, 2s apart), then exits if the DB or any migration fails. Adding a new migration requires:
 1. Create the file in `db/migrations/` using `IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS` (idempotent)
 2. Add it to the `migrationFiles` array in `main.go`
 
-### Empty directories
+### Package layout
 
-`internal/services/` and `internal/models/` are unused. Business logic lives in handlers directly. Models come from sqlc-generated code.
+- `internal/repository/` — sqlc-generated models + queries only (never hand-edit)
+- `internal/handlers/` — all API handlers; HTTP-level validation and response mapping live here
+- `internal/scheduler/` — hourly background reminder notification loop
+- `internal/notification/` — notification delivery (e.g. MQTT/HTTP, controlled by `NOTIFY_*` env vars)
+- `internal/services/` and `internal/models/` are unused — business logic lives in handlers, models come from sqlc codegen
+- `POST /api/v1/login` is rate-limited in memory (5 attempts/minute per IP)
 
 ### Commands
 

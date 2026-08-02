@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import Modal from './Modal'
 import { type Vehicle } from '../types'
+import { api } from '../api/client'
 
 interface AddVehicleModalProps {
     isOpen: boolean
@@ -55,26 +56,20 @@ export default function AddVehicleModal({ isOpen, onClose, onSuccess, initialDat
         setError(null)
         try {
             const url = initialData ? `/api/v1/vehicles/${initialData.id}` : '/api/v1/vehicles'
-            const method = initialData ? 'PUT' : 'POST'
 
-            const res = await fetch(url, {
-                method: method,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(formData)
-            })
-            if (res.ok) {
-                onSuccess()
-                onClose()
-                setFormData({
-                    name: '', make: '', model: '', year: new Date().getFullYear(), type: 'bike', vin: '', license_plate: '', image_url: ''
-                })
+            if (initialData) {
+                await api.put(url, formData)
             } else {
-                const body = await res.json().catch(() => ({}))
-                setError(body?.error || (initialData ? "Failed to update vehicle" : "Failed to create vehicle"))
+                await api.post(url, formData)
             }
+            onSuccess()
+            onClose()
+            setFormData({
+                name: '', make: '', model: '', year: new Date().getFullYear(), type: 'bike', vin: '', license_plate: '', image_url: ''
+            })
         } catch (error) {
             console.error(error)
-            setError("Network error. Please try again.")
+            setError(error instanceof Error ? error.message : "Network error. Please try again.")
         } finally {
             setLoading(false)
         }

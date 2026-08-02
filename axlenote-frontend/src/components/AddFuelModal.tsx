@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import Modal from './Modal'
 import { type FuelLog } from '../types'
+import { api } from '../api/client'
 
 interface AddFuelModalProps {
     isOpen: boolean
@@ -10,18 +11,18 @@ interface AddFuelModalProps {
     initialData?: FuelLog | null
 }
 
-export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, initialData }: AddFuelModalProps) {
-    const defaultForm = {
-        date: new Date().toISOString().split('T')[0],
-        odometer: '',
-        liters: '',
-        price_per_liter: '',
-        total_cost: '',
-        full_tank: true,
-        notes: '',
-    }
+const createDefaultForm = () => ({
+    date: new Date().toISOString().split('T')[0],
+    odometer: '',
+    liters: '',
+    price_per_liter: '',
+    total_cost: '',
+    full_tank: true,
+    notes: '',
+})
 
-    const [formData, setFormData] = useState(defaultForm)
+export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, initialData }: AddFuelModalProps) {
+    const [formData, setFormData] = useState(createDefaultForm)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -37,7 +38,7 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
                 notes: initialData.notes
             })
         } else if (isOpen && !initialData) {
-            setFormData(defaultForm)
+            setFormData(createDefaultForm())
         }
         setError(null)
     }, [isOpen, initialData])
@@ -89,24 +90,18 @@ export default function AddFuelModal({ isOpen, onClose, onSuccess, vehicleId, in
             }
 
             const url = initialData ? `/api/v1/fuel/${initialData.id}` : '/api/v1/fuel'
-            const method = initialData ? 'PUT' : 'POST'
 
-            const res = await fetch(url, {
-                method: method,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            })
-            if (res.ok) {
-                onSuccess()
-                onClose()
-                setFormData(defaultForm)
+            if (initialData) {
+                await api.put(url, payload)
             } else {
-                const body = await res.json().catch(() => ({}))
-                setError(body?.error || `Failed to ${initialData ? 'update' : 'add'} fuel log`)
+                await api.post(url, payload)
             }
+            onSuccess()
+            onClose()
+            setFormData(createDefaultForm())
         } catch (error) {
             console.error(error)
-            setError("Network error. Please try again.")
+            setError(error instanceof Error ? error.message : "Network error. Please try again.")
         } finally {
             setLoading(false)
         }

@@ -1,12 +1,14 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
-import Dashboard from './pages/Dashboard'
-import VehicleDetails from './pages/VehicleDetails'
 import NotFound from './pages/NotFound'
 import { ThemeProvider } from './context/ThemeContext'
 import ThemeToggle from './components/ThemeToggle'
 import ConfigProvider from './ConfigProvider'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { initFetchInterceptor } from './auth/fetchInterceptor'
+
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const VehicleDetails = lazy(() => import('./pages/VehicleDetails'))
 
 initFetchInterceptor()
 
@@ -53,11 +55,17 @@ function App() {
           <BrowserRouter>
             <div className="min-h-screen bg-neutral-50 dark:bg-zinc-950 text-neutral-900 dark:text-zinc-100 font-sans selection:bg-violet-500/30 transition-colors duration-300">
               <Navbar />
-              <Routes>
-                <Route path="/" element={<Dashboard />} />
-                <Route path="/vehicle/:id" element={<VehicleDetails />} />
-                <Route path="*" element={<NotFound />} />
-              </Routes>
+              <Suspense fallback={
+                <div className="min-h-[60vh] flex items-center justify-center">
+                  <div className="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-violet-500"></div>
+                </div>
+              }>
+                <Routes>
+                  <Route path="/" element={<Dashboard />} />
+                  <Route path="/vehicle/:id" element={<VehicleDetails />} />
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </Suspense>
             </div>
           </BrowserRouter>
         </ConfigProvider>

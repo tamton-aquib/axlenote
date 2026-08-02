@@ -11,13 +11,16 @@ import (
 	"time"
 )
 
-const completeReminder = `-- name: CompleteReminder :exec
+const completeReminder = `-- name: CompleteReminder :execrows
 UPDATE reminders SET is_completed = TRUE WHERE id = $1
 `
 
-func (q *Queries) CompleteReminder(ctx context.Context, id int32) error {
-	_, err := q.db.ExecContext(ctx, completeReminder, id)
-	return err
+func (q *Queries) CompleteReminder(ctx context.Context, id int32) (int64, error) {
+	result, err := q.db.ExecContext(ctx, completeReminder, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const createDocument = `-- name: CreateDocument :one
@@ -281,50 +284,65 @@ func (q *Queries) CreateVehicle(ctx context.Context, arg CreateVehicleParams) (V
 	return i, err
 }
 
-const deleteDocument = `-- name: DeleteDocument :exec
+const deleteDocument = `-- name: DeleteDocument :execrows
 DELETE FROM documents WHERE id = $1
 `
 
-func (q *Queries) DeleteDocument(ctx context.Context, id int32) error {
-	_, err := q.db.ExecContext(ctx, deleteDocument, id)
-	return err
+func (q *Queries) DeleteDocument(ctx context.Context, id int32) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteDocument, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const deleteFuelLog = `-- name: DeleteFuelLog :exec
+const deleteFuelLog = `-- name: DeleteFuelLog :execrows
 DELETE FROM fuel_logs WHERE id = $1
 `
 
-func (q *Queries) DeleteFuelLog(ctx context.Context, id int32) error {
-	_, err := q.db.ExecContext(ctx, deleteFuelLog, id)
-	return err
+func (q *Queries) DeleteFuelLog(ctx context.Context, id int32) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteFuelLog, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const deleteReminder = `-- name: DeleteReminder :exec
+const deleteReminder = `-- name: DeleteReminder :execrows
 DELETE FROM reminders WHERE id = $1
 `
 
-func (q *Queries) DeleteReminder(ctx context.Context, id int32) error {
-	_, err := q.db.ExecContext(ctx, deleteReminder, id)
-	return err
+func (q *Queries) DeleteReminder(ctx context.Context, id int32) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteReminder, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const deleteServiceRecord = `-- name: DeleteServiceRecord :exec
+const deleteServiceRecord = `-- name: DeleteServiceRecord :execrows
 DELETE FROM service_records WHERE id = $1
 `
 
-func (q *Queries) DeleteServiceRecord(ctx context.Context, id int32) error {
-	_, err := q.db.ExecContext(ctx, deleteServiceRecord, id)
-	return err
+func (q *Queries) DeleteServiceRecord(ctx context.Context, id int32) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteServiceRecord, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const deleteVehicle = `-- name: DeleteVehicle :exec
+const deleteVehicle = `-- name: DeleteVehicle :execrows
 DELETE FROM vehicles
 WHERE id = $1
 `
 
-func (q *Queries) DeleteVehicle(ctx context.Context, id int32) error {
-	_, err := q.db.ExecContext(ctx, deleteVehicle, id)
-	return err
+func (q *Queries) DeleteVehicle(ctx context.Context, id int32) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteVehicle, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getFleetStats = `-- name: GetFleetStats :one
