@@ -12,6 +12,7 @@ import (
 type CreateReminderRequest struct {
 	VehicleID      int32  `json:"vehicle_id"`
 	Title          string `json:"title"`
+	Type           string `json:"type"`
 	DueDate        string `json:"due_date"`
 	DueOdometer    int32  `json:"due_odometer"`
 	IsRecurring    bool   `json:"is_recurring"`
@@ -24,6 +25,7 @@ type ReminderResponse struct {
 	ID             int32  `json:"id"`
 	VehicleID      int32  `json:"vehicle_id"`
 	Title          string `json:"title"`
+	Type           string `json:"type"`
 	DueDate        string `json:"due_date"`
 	DueOdometer    int32  `json:"due_odometer"`
 	IsRecurring    bool   `json:"is_recurring"`
@@ -43,6 +45,7 @@ func mapReminderToResponse(r repository.Reminder) ReminderResponse {
 		ID:             r.ID,
 		VehicleID:      r.VehicleID.Int32,
 		Title:          r.Title,
+		Type:           r.Type.String,
 		DueDate:        dateStr,
 		DueOdometer:    r.DueOdometer.Int32,
 		IsRecurring:    r.IsRecurring.Bool,
@@ -70,6 +73,7 @@ func (h *Handler) CreateReminder(c *fiber.Ctx) error {
 	reminder, err := h.queries.CreateReminder(c.Context(), repository.CreateReminderParams{
 		VehicleID:      sql.NullInt32{Int32: req.VehicleID, Valid: true},
 		Title:          req.Title,
+		Type:           sql.NullString{String: req.Type, Valid: req.Type != ""},
 		DueDate:        dueDate,
 		DueOdometer:    sql.NullInt32{Int32: req.DueOdometer, Valid: req.DueOdometer > 0},
 		IsRecurring:    sql.NullBool{Bool: req.IsRecurring, Valid: true},
@@ -107,6 +111,7 @@ func (h *Handler) UpdateReminder(c *fiber.Ctx) error {
 	reminder, err := h.queries.UpdateReminder(c.Context(), repository.UpdateReminderParams{
 		ID:             int32(id),
 		Title:          req.Title,
+		Type:           sql.NullString{String: req.Type, Valid: req.Type != ""},
 		DueDate:        dueDate,
 		DueOdometer:    sql.NullInt32{Int32: req.DueOdometer, Valid: req.DueOdometer > 0},
 		IsRecurring:    sql.NullBool{Bool: req.IsRecurring, Valid: true},
@@ -140,6 +145,42 @@ func (h *Handler) DeleteReminder(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(fiber.Map{"message": "Reminder deleted"})
+}
+
+type UpcomingReminderResponse struct {
+	ID          int32  `json:"id"`
+	VehicleID   int32  `json:"vehicle_id"`
+	VehicleName string `json:"vehicle_name"`
+	Title       string `json:"title"`
+	Type        string `json:"type"`
+	DueDate     string `json:"due_date"`
+	DueOdometer int32  `json:"due_odometer"`
+}
+
+func (h *Handler) ListUpcomingReminders(c *fiber.Ctx) error {
+	reminders, err := h.queries.ListUpcomingReminders(c.Context())
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch reminders"})
+	}
+
+	response := make([]UpcomingReminderResponse, len(reminders))
+	for i, r := range reminders {
+		var dateStr string
+		if r.DueDate.Valid {
+			dateStr = r.DueDate.Time.Format("2006-01-02")
+		}
+		response[i] = UpcomingReminderResponse{
+			ID:          r.ID,
+			VehicleID:   r.VehicleID.Int32,
+			VehicleName: r.VehicleName,
+			Title:       r.Title,
+			Type:        r.Type.String,
+			DueDate:     dateStr,
+			DueOdometer: r.DueOdometer.Int32,
+		}
+	}
+
+	return c.JSON(fiber.Map{"data": response})
 }
 
 func (h *Handler) ListReminders(c *fiber.Ctx) error {

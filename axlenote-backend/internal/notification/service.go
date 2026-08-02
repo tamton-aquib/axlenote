@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 )
 
 type Service struct {
@@ -35,7 +36,7 @@ func (s *Service) Send(title, message string) error {
 	req.Header.Set("Title", title)
 	req.Header.Set("Tags", "car,warning")
 
-	client := &http.Client{}
+	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err

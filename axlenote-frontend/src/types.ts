@@ -68,6 +68,16 @@ export interface VehicleStats {
     total_cost: number
 }
 
+export interface UpcomingReminder {
+    id: number
+    vehicle_id: number
+    vehicle_name: string
+    title: string
+    type: string
+    due_date?: string
+    due_odometer?: number
+}
+
 export interface FleetStats {
     total_fuel_cost: number
     total_service_cost: number

@@ -704,6 +704,65 @@ func (q *Queries) ListServiceRecordsByVehicle(ctx context.Context, vehicleID sql
 	return items, nil
 }
 
+const listUpcomingReminders = `-- name: ListUpcomingReminders :many
+SELECT r.id, r.vehicle_id, r.title, r.type, r.due_date, r.due_odometer, r.is_completed,
+       v.name AS vehicle_name
+FROM reminders r
+JOIN vehicles v ON v.id = r.vehicle_id
+WHERE r.is_completed = FALSE
+  AND (
+    (r.due_date IS NOT NULL AND r.due_date <= NOW() + INTERVAL '7 days')
+    OR
+    (r.due_odometer IS NOT NULL AND r.due_odometer > 0
+     AND r.due_odometer - COALESCE((SELECT MAX(f.odometer) FROM fuel_logs f WHERE f.vehicle_id = r.vehicle_id), 0) < 500)
+  )
+ORDER BY r.due_date ASC NULLS LAST, r.due_odometer ASC NULLS LAST
+LIMIT 20
+`
+
+type ListUpcomingRemindersRow struct {
+	ID          int32
+	VehicleID   sql.NullInt32
+	Title       string
+	Type        sql.NullString
+	DueDate     sql.NullTime
+	DueOdometer sql.NullInt32
+	IsCompleted sql.NullBool
+	VehicleName string
+}
+
+func (q *Queries) ListUpcomingReminders(ctx context.Context) ([]ListUpcomingRemindersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUpcomingReminders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUpcomingRemindersRow
+	for rows.Next() {
+		var i ListUpcomingRemindersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VehicleID,
+			&i.Title,
+			&i.Type,
+			&i.DueDate,
+			&i.DueOdometer,
+			&i.IsCompleted,
+			&i.VehicleName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVehicles = `-- name: ListVehicles :many
 SELECT id, name, make, model, year, type, vin, license_plate, image_url, created_at, updated_at FROM vehicles
 ORDER BY created_at DESC

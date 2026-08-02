@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { type Vehicle, type FleetStats } from '../types'
+import { type Vehicle, type FleetStats, type UpcomingReminder } from '../types'
 import AddVehicleModal from '../components/AddVehicleModal'
 import CountUp from '../components/CountUp'
 import { useConfig } from '../config'
 import { api } from '../api/client'
+import { formatDate } from '../utils'
 
 export default function Dashboard() {
     const { currency } = useConfig()
@@ -12,31 +13,44 @@ export default function Dashboard() {
     const [loading, setLoading] = useState(true)
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [fleetStats, setFleetStats] = useState<FleetStats | null>(null)
+    const [upcomingReminders, setUpcomingReminders] = useState<UpcomingReminder[]>([])
+    const [fetchError, setFetchError] = useState<string | null>(null)
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         setLoading(true)
-        try {
-            const [vRes, fRes] = await Promise.allSettled([
-                api.get<{ data: Vehicle[] }>('/api/v1/vehicles'),
-                api.get<{ data: FleetStats }>('/api/v1/fleet/stats'),
-            ])
+        setFetchError(null)
+        const [vRes, fRes, rRes] = await Promise.allSettled([
+            api.get<{ data: Vehicle[] }>('/api/v1/vehicles'),
+            api.get<{ data: FleetStats }>('/api/v1/fleet/stats'),
+            api.get<{ data: UpcomingReminder[] }>('/api/v1/reminders/upcoming'),
+        ])
 
-            if (vRes.status === 'fulfilled') {
-                setVehicles(vRes.value.data || [])
-            }
-            if (fRes.status === 'fulfilled') {
-                setFleetStats(fRes.value.data || null)
-            }
-        } catch (err) {
-            console.error("Failed to fetch dashboard data", err)
-        } finally {
-            setLoading(false)
+        if (vRes.status === 'fulfilled') {
+            setVehicles(vRes.value.data || [])
+        } else {
+            console.error("Failed to fetch vehicles", vRes.reason)
         }
-    }
+        if (fRes.status === 'fulfilled') {
+            setFleetStats(fRes.value.data || null)
+        } else {
+            console.error("Failed to fetch fleet stats", fRes.reason)
+        }
+        if (rRes.status === 'fulfilled') {
+            setUpcomingReminders(rRes.value.data || [])
+        } else {
+            console.error("Failed to fetch upcoming reminders", rRes.reason)
+        }
+        if (vRes.status === 'rejected' && fRes.status === 'rejected') {
+            setFetchError("Failed to load garage data. The API may be unreachable.")
+        }
+        setLoading(false)
+    }, [])
 
     useEffect(() => {
-        fetchData()
-    }, [])
+        void (async () => {
+            await fetchData()
+        })()
+    }, [fetchData])
 
     return (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -45,6 +59,14 @@ export default function Dashboard() {
                 onClose={() => setIsModalOpen(false)}
                 onSuccess={fetchData}
             />
+
+            {fetchError && (
+                <div className="mb-6 bg-red-900/20 border border-red-500/30 rounded-xl px-4 py-3 text-red-400 text-sm flex items-center gap-2">
+                    <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <span>{fetchError}</span>
+                    <button onClick={fetchData} className="ml-auto text-red-400 hover:text-red-300 underline underline-offset-2 cursor-pointer">Retry</button>
+                </div>
+            )}
 
             {/* Hero Section */}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
@@ -95,6 +117,44 @@ export default function Dashboard() {
                         <p className="relative z-10 text-5xl font-black text-neutral-900 dark:text-white">
                             <CountUp end={vehicles.length} />
                         </p>
+                    </div>
+                </div>
+            )}
+
+            {/* Upcoming Reminders */}
+            {upcomingReminders.length > 0 && (
+                <div className="mb-16">
+                    <h2 className="text-xl font-bold text-neutral-900 dark:text-white tracking-tight mb-4">Upcoming Reminders</h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {upcomingReminders.map(r => {
+                            const isOverdue = r.due_date && r.due_date < new Date().toISOString().split('T')[0]
+                            return (
+                                <Link
+                                    key={r.id}
+                                    to={`/vehicle/${r.vehicle_id}`}
+                                    className={`group bg-white dark:bg-zinc-900 border rounded-2xl p-5 transition-all hover:shadow-xl hover:shadow-violet-500/5 hover:border-violet-500/30 cursor-pointer ${isOverdue
+                                        ? 'border-red-500/30 dark:border-red-500/20'
+                                        : 'border-neutral-200 dark:border-white/5'}`}
+                                >
+                                    <div className="flex items-start justify-between gap-2 mb-2">
+                                        <h3 className="font-bold text-neutral-900 dark:text-white group-hover:text-violet-600 dark:group-hover:text-violet-300 transition-colors">{r.title}</h3>
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border shrink-0 ${isOverdue
+                                            ? 'bg-red-500/10 text-red-500 border-red-500/30'
+                                            : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20'}`}>
+                                            {r.type || 'Reminder'}
+                                        </span>
+                                    </div>
+                                    <p className="text-sm text-neutral-500 dark:text-zinc-400 font-medium">{r.vehicle_name}</p>
+                                    <p className={`mt-3 text-sm font-mono ${isOverdue ? 'text-red-500' : 'text-neutral-600 dark:text-zinc-300'}`}>
+                                        {r.due_date
+                                            ? `${isOverdue ? 'Overdue · ' : 'Due '}${formatDate(r.due_date)}`
+                                            : r.due_odometer
+                                                ? `Due at ${r.due_odometer.toLocaleString()} km`
+                                                : 'Due soon'}
+                                    </p>
+                                </Link>
+                            )
+                        })}
                     </div>
                 </div>
             )}

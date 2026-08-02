@@ -143,5 +143,20 @@ SELECT * FROM documents
 WHERE vehicle_id = $1
 ORDER BY created_at DESC;
 
+-- name: ListUpcomingReminders :many
+SELECT r.id, r.vehicle_id, r.title, r.type, r.due_date, r.due_odometer, r.is_completed,
+       v.name AS vehicle_name
+FROM reminders r
+JOIN vehicles v ON v.id = r.vehicle_id
+WHERE r.is_completed = FALSE
+  AND (
+    (r.due_date IS NOT NULL AND r.due_date <= NOW() + INTERVAL '7 days')
+    OR
+    (r.due_odometer IS NOT NULL AND r.due_odometer > 0
+     AND r.due_odometer - COALESCE((SELECT MAX(f.odometer) FROM fuel_logs f WHERE f.vehicle_id = r.vehicle_id), 0) < 500)
+  )
+ORDER BY r.due_date ASC NULLS LAST, r.due_odometer ASC NULLS LAST
+LIMIT 20;
+
 -- name: DeleteDocument :execrows
 DELETE FROM documents WHERE id = $1;

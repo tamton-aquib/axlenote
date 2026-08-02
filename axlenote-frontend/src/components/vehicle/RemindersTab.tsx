@@ -55,6 +55,9 @@ export default function RemindersTab({ reminders, currentOdometer, onComplete, o
                   {r.title}
                 </h4>
                 <div className="flex items-center gap-1">
+                  {r.type && (
+                    <span className="text-[10px] uppercase bg-violet-500/10 text-violet-600 dark:text-violet-400 px-1.5 py-0.5 rounded border border-violet-500/20">{r.type}</span>
+                  )}
                   {r.is_recurring && (
                     <span className="text-[10px] uppercase bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 px-1.5 py-0.5 rounded border border-neutral-200 dark:border-neutral-700">Recurring</span>
                   )}

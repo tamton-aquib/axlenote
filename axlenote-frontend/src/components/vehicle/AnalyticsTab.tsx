@@ -1,5 +1,6 @@
 import { useTheme } from '../../context/ThemeContext'
 import { formatDate } from '../../utils'
+import { useConfig } from '../../config'
 import { type FuelLog, type ServiceRecord, type VehicleStats } from '../../types'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line } from 'recharts'
 
@@ -11,6 +12,7 @@ interface AnalyticsTabProps {
 
 export default function AnalyticsTab({ fuelLogs, services, stats }: AnalyticsTabProps) {
   const { theme } = useTheme()
+  const { currency } = useConfig()
 
   const totalServiceCost = services.reduce((sum, s) => sum + Number(s.cost), 0)
   const totalFuelCost = fuelLogs.reduce((sum, f) => sum + Number(f.total_cost), 0)
@@ -50,6 +52,7 @@ export default function AnalyticsTab({ fuelLogs, services, stats }: AnalyticsTab
   }
 
   const trendData = getLast6MonthsData()
+  const hasTrendData = trendData.some(m => m.fuel > 0 || m.service > 0)
 
   const mileageData = fuelLogs
     .filter(f => f.full_tank && f.mileage > 0)
@@ -179,7 +182,7 @@ export default function AnalyticsTab({ fuelLogs, services, stats }: AnalyticsTab
                       <Cell key={`cell-${index}`} fill={entry.color} stroke="transparent" />
                     ))}
                   </Pie>
-                  <Tooltip contentStyle={chartStyles.tooltip} itemStyle={{ color: theme === 'dark' ? '#e5e5e5' : '#171717' }} formatter={(value: number | undefined) => [`₹${(value || 0).toLocaleString()}`, 'Cost']} />
+                  <Tooltip contentStyle={chartStyles.tooltip} itemStyle={{ color: theme === 'dark' ? '#e5e5e5' : '#171717' }} formatter={(value: number | undefined) => [`${currency}${(value || 0).toLocaleString()}`, 'Cost']} />
                   <Legend verticalAlign="bottom" height={36} />
                 </PieChart>
               </ResponsiveContainer>
@@ -192,17 +195,21 @@ export default function AnalyticsTab({ fuelLogs, services, stats }: AnalyticsTab
         <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/5 p-6 rounded-xl shadow-sm dark:shadow-none">
           <h3 className="text-lg font-bold text-neutral-900 dark:text-white mb-6">6-Month Spending Trend</h3>
           <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={trendData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={chartStyles.grid} vertical={false} />
-                <XAxis dataKey="name" stroke={chartStyles.axis} tick={{ fill: chartStyles.tick, fontSize: 12 }} tickLine={false} axisLine={false} />
-                <YAxis stroke={chartStyles.axis} tick={{ fill: chartStyles.tick, fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
-                <Tooltip contentStyle={chartStyles.tooltip} cursor={{ fill: chartStyles.cursor }} />
-                <Legend />
-                <Bar dataKey="fuel" name="Fuel" stackId="a" fill="#10b981" radius={[0, 0, 4, 4]} />
-                <Bar dataKey="service" name="Service" stackId="a" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {hasTrendData ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={trendData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartStyles.grid} vertical={false} />
+                  <XAxis dataKey="name" stroke={chartStyles.axis} tick={{ fill: chartStyles.tick, fontSize: 12 }} tickLine={false} axisLine={false} />
+                  <YAxis stroke={chartStyles.axis} tick={{ fill: chartStyles.tick, fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => `${currency}${value}`} />
+                  <Tooltip contentStyle={chartStyles.tooltip} cursor={{ fill: chartStyles.cursor }} />
+                  <Legend />
+                  <Bar dataKey="fuel" name="Fuel" stackId="a" fill="#10b981" radius={[0, 0, 4, 4]} />
+                  <Bar dataKey="service" name="Service" stackId="a" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-neutral-500">No data available</div>
+            )}
           </div>
         </div>
       </div>
@@ -223,7 +230,7 @@ export default function AnalyticsTab({ fuelLogs, services, stats }: AnalyticsTab
         <div className="bg-white dark:bg-neutral-900 p-4 rounded-xl border border-neutral-200 dark:border-white/5 shadow-sm dark:shadow-none">
           <p className="text-neutral-500 text-xs uppercase font-bold tracking-wider mb-1">Avg Service Cost</p>
           <p className="text-2xl font-bold text-neutral-900 dark:text-white">
-            ₹{stats.total_services > 0 ? (stats.total_service_cost / stats.total_services).toFixed(0) : 0}
+            {currency}{stats.total_services > 0 ? (stats.total_service_cost / stats.total_services).toFixed(0) : 0}
           </p>
         </div>
       </div>

@@ -125,6 +125,7 @@ func main() {
 	api.Delete("/fuel/:id", h.DeleteFuelLog)
 
 	api.Get("/vehicles/:vehicleId/reminders", h.ListReminders)
+	api.Get("/reminders/upcoming", h.ListUpcomingReminders)
 	api.Post("/reminders", h.CreateReminder)
 	api.Put("/reminders/:id", h.UpdateReminder)
 	api.Put("/reminders/:id/complete", h.CompleteReminder)
