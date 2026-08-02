@@ -15,7 +15,8 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
         type: 'General',
         file_url: '',
         expiry_date: '',
-        notes: ''
+        notes: '',
+        tags: ''
     })
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -27,7 +28,8 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
         try {
             const payload = {
                 vehicle_id: vehicleId,
-                ...formData
+                ...formData,
+                tags: formData.tags.split(',').map(t => t.trim()).filter(Boolean).join(', ')
             }
 
             await api.post('/api/v1/documents', payload)
@@ -38,7 +40,8 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
                 type: 'General',
                 file_url: '',
                 expiry_date: '',
-                notes: ''
+                notes: '',
+                tags: ''
             })
         } catch (error) {
             console.error(error)
@@ -103,6 +106,18 @@ export default function AddDocumentModal({ isOpen, onClose, onSuccess, vehicleId
                         className={inputClass}
                         value={formData.file_url}
                         onChange={e => setFormData({ ...formData, file_url: e.target.value })}
+                        disabled={loading}
+                    />
+                </div>
+
+                <div>
+                    <label className="block text-sm font-medium text-neutral-500 dark:text-zinc-400 mb-1">Tags <span className="text-neutral-500 dark:text-zinc-600 text-xs">(comma-separated, optional)</span></label>
+                    <input
+                        type="text"
+                        placeholder="e.g. warranty, paid, important"
+                        className={inputClass}
+                        value={formData.tags}
+                        onChange={e => setFormData({ ...formData, tags: e.target.value })}
                         disabled={loading}
                     />
                 </div>

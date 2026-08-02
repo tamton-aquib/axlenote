@@ -41,6 +41,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	db.SetMaxOpenConns(10)
+	db.SetMaxIdleConns(5)
+	db.SetConnMaxLifetime(30 * time.Minute)
 
 	// Wait for the database to become ready (e.g. postgres still booting)
 	for i := 1; ; i++ {
@@ -62,6 +65,7 @@ func main() {
 		"db/migrations/003_ensure_schema_columns.sql",
 		"db/migrations/004_documents_and_reminders.sql",
 		"db/migrations/005_reminder_notification.sql",
+		"db/migrations/006_document_tags.sql",
 	}
 
 	for _, file := range migrationFiles {
@@ -77,7 +81,7 @@ func main() {
 	}
 
 	queries := repository.New(db)
-	h := handlers.New(queries)
+	h := handlers.New(queries, db)
 
 	// Notification & Scheduler
 	notifier := notification.New()

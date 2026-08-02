@@ -58,11 +58,11 @@ func (l *loginLimiter) allow(ip string) bool {
 var loginRateLimit = newLoginLimiter(5, time.Minute)
 
 func getJWTSecret() []byte {
-	password := os.Getenv("APP_PASSWORD")
-	if password == "" {
-		return nil
+	secret := os.Getenv("JWT_SECRET")
+	if secret == "" {
+		secret = os.Getenv("APP_PASSWORD")
 	}
-	return []byte(password)
+	return []byte(secret)
 }
 
 func isAuthEnabled() bool {

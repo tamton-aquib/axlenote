@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { type Vehicle, type ServiceRecord, type FuelLog, type Reminder, type VehicleStats, type Document } from '../types'
 import AddServiceModal from '../components/AddServiceModal'
@@ -6,9 +6,11 @@ import AddVehicleModal from '../components/AddVehicleModal'
 import AddFuelModal from '../components/AddFuelModal'
 import AddReminderModal from '../components/AddReminderModal'
 import AddDocumentModal from '../components/AddDocumentModal'
-import { StatsGrid, ServiceHistoryTab, FuelLogsTab, RemindersTab, DocumentsTab, AnalyticsTab } from '../components/vehicle'
+import { StatsGrid, ServiceHistoryTab, FuelLogsTab, RemindersTab, DocumentsTab } from '../components/vehicle'
 import { api } from '../api/client'
 import clsx from 'clsx'
+
+const AnalyticsTab = lazy(() => import('../components/vehicle/AnalyticsTab'))
 
 type TabType = 'service' | 'fuel' | 'reminders' | 'documents' | 'analytics'
 
@@ -291,11 +293,13 @@ export default function VehicleDetails() {
         )}
 
         {activeTab === 'analytics' && stats && (
-          <AnalyticsTab
-            fuelLogs={fuelLogs}
-            services={services}
-            stats={stats}
-          />
+          <Suspense fallback={<div className="py-12 text-center text-neutral-500">Loading analytics...</div>}>
+            <AnalyticsTab
+              fuelLogs={fuelLogs}
+              services={services}
+              stats={stats}
+            />
+          </Suspense>
         )}
       </div>
     </div>

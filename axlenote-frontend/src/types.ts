@@ -57,6 +57,7 @@ export interface Document {
     file_url: string
     expiry_date?: string
     notes: string
+    tags: string
 }
 
 export interface VehicleStats {

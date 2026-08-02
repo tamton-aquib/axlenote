@@ -48,7 +48,7 @@ Applied inline at startup in `cmd/api/main.go` — no migration CLI. The backend
 (cd axlenote-backend && go run cmd/api/main.go)
 ```
 
-Requires env vars: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `TZ`, `APP_CURRENCY`, `METRICS_UNIT`. Optional: `NOTIFY_BASE_URL`, `NOTIFY_TOPIC`, `NOTIFY_ENABLED`.
+Requires env vars: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `TZ`, `APP_CURRENCY`, `METRICS_UNIT`. Optional: `NOTIFY_BASE_URL`, `NOTIFY_TOPIC`, `NOTIFY_ENABLED`, `APP_PASSWORD` (enables auth), `JWT_SECRET` (token signing key; falls back to `APP_PASSWORD`).
 
 ## Frontend (React)
 

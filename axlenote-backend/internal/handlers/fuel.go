@@ -116,24 +116,20 @@ func (h *Handler) ListFuelLogs(c *fiber.Ctx) error {
 	}
 
 	response := make([]FuelLogResponse, len(logs))
+	var maxOdometerBelow int32
 	for i, l := range logs {
 		response[i] = mapFuelLogToResponse(l)
-		
-		if l.FullTank.Bool {
-			var prevOdometer int32 = 0
-			for _, otherLog := range logs {
-				if otherLog.Odometer < l.Odometer && otherLog.Odometer > prevOdometer {
-					prevOdometer = otherLog.Odometer
-				}
+
+		if l.FullTank.Bool && maxOdometerBelow > 0 && l.Odometer > maxOdometerBelow {
+			distance := float64(l.Odometer - maxOdometerBelow)
+			liters := parseFloatField(l.Liters)
+			if distance > 0 && liters > 0 {
+				response[i].Mileage = distance / liters
 			}
-			
-			if prevOdometer > 0 {
-				distance := float64(l.Odometer - prevOdometer)
-				liters := parseFloatField(l.Liters)
-				if distance > 0 && liters > 0 {
-					response[i].Mileage = distance / liters
-				}
-			}
+		}
+
+		if l.Odometer > maxOdometerBelow {
+			maxOdometerBelow = l.Odometer
 		}
 	}
 

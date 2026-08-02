@@ -18,6 +18,7 @@ type Document struct {
 	ExpiryDate sql.NullTime
 	Notes      sql.NullString
 	CreatedAt  sql.NullTime
+	Tags       string
 }
 
 type FuelLog struct {

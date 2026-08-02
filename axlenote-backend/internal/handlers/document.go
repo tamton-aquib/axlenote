@@ -16,6 +16,7 @@ type CreateDocumentRequest struct {
 	FileUrl    string `json:"file_url"`
 	ExpiryDate string `json:"expiry_date"`
 	Notes      string `json:"notes"`
+	Tags       string `json:"tags"`
 }
 
 type DocumentResponse struct {
@@ -26,6 +27,7 @@ type DocumentResponse struct {
 	FileUrl    string `json:"file_url"`
 	ExpiryDate string `json:"expiry_date"`
 	Notes      string `json:"notes"`
+	Tags       string `json:"tags"`
 }
 
 func mapDocumentToResponse(d repository.Document) DocumentResponse {
@@ -41,6 +43,7 @@ func mapDocumentToResponse(d repository.Document) DocumentResponse {
 		FileUrl:    d.FileUrl,
 		ExpiryDate: expiry,
 		Notes:      d.Notes.String,
+		Tags:       d.Tags,
 	}
 }
 
@@ -65,6 +68,7 @@ func (h *Handler) CreateDocument(c *fiber.Ctx) error {
 		FileUrl:    req.FileUrl,
 		ExpiryDate: expiryDate,
 		Notes:      sql.NullString{String: req.Notes, Valid: req.Notes != ""},
+		Tags:       req.Tags,
 	})
 
 	if err != nil {

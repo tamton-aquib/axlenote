@@ -42,9 +42,18 @@ func (s *Scheduler) Start() {
 		ticker := time.NewTicker(1 * time.Hour)
 		defer ticker.Stop()
 		for {
+			if err := s.checkReminders(); err != nil {
+				// DB or query hiccup — retry soon instead of waiting for the next hourly tick
+				log.Printf("Scheduler: reminder check failed: %v (retrying in 1 minute)", err)
+				select {
+				case <-time.After(1 * time.Minute):
+					continue
+				case <-s.stopCh:
+					return
+				}
+			}
 			select {
 			case <-ticker.C:
-				s.checkReminders()
 			case <-s.stopCh:
 				return
 			}
@@ -57,13 +66,12 @@ func (s *Scheduler) Stop() {
 	s.wg.Wait()
 }
 
-func (s *Scheduler) checkReminders() {
+func (s *Scheduler) checkReminders() error {
 	ctx := context.Background()
 
 	vehicles, err := s.queries.ListVehicles(ctx)
 	if err != nil {
-		log.Printf("Scheduler: Failed to list vehicles: %v", err)
-		return
+		return err
 	}
 
 	for _, v := range vehicles {
@@ -124,4 +132,6 @@ func (s *Scheduler) checkReminders() {
 			}
 		}
 	}
+
+	return nil
 }

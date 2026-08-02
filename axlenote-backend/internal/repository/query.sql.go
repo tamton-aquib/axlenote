@@ -24,9 +24,9 @@ func (q *Queries) CompleteReminder(ctx context.Context, id int32) (int64, error)
 }
 
 const createDocument = `-- name: CreateDocument :one
-INSERT INTO documents (vehicle_id, name, type, file_url, expiry_date, notes)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, vehicle_id, name, type, file_url, expiry_date, notes, created_at
+INSERT INTO documents (vehicle_id, name, type, file_url, expiry_date, notes, tags)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, vehicle_id, name, type, file_url, expiry_date, notes, created_at, tags
 `
 
 type CreateDocumentParams struct {
@@ -36,6 +36,7 @@ type CreateDocumentParams struct {
 	FileUrl    string
 	ExpiryDate sql.NullTime
 	Notes      sql.NullString
+	Tags       string
 }
 
 func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) (Document, error) {
@@ -46,6 +47,7 @@ func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) 
 		arg.FileUrl,
 		arg.ExpiryDate,
 		arg.Notes,
+		arg.Tags,
 	)
 	var i Document
 	err := row.Scan(
@@ -57,6 +59,7 @@ func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) 
 		&i.ExpiryDate,
 		&i.Notes,
 		&i.CreatedAt,
+		&i.Tags,
 	)
 	return i, err
 }
@@ -469,7 +472,7 @@ func (q *Queries) GetVehicleStats(ctx context.Context, vehicleID sql.NullInt32) 
 }
 
 const listDocumentsByVehicle = `-- name: ListDocumentsByVehicle :many
-SELECT id, vehicle_id, name, type, file_url, expiry_date, notes, created_at FROM documents
+SELECT id, vehicle_id, name, type, file_url, expiry_date, notes, created_at, tags FROM documents
 WHERE vehicle_id = $1
 ORDER BY created_at DESC
 `
@@ -492,6 +495,7 @@ func (q *Queries) ListDocumentsByVehicle(ctx context.Context, vehicleID sql.Null
 			&i.ExpiryDate,
 			&i.Notes,
 			&i.CreatedAt,
+			&i.Tags,
 		); err != nil {
 			return nil, err
 		}
