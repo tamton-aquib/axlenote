@@ -3,6 +3,7 @@ package handlers
 import (
 	"crypto/subtle"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,7 +19,50 @@ type LoginResponse struct {
 	Token string `json:"token"`
 }
 
-// loginLimiter is a simple in-memory sliding-window limiter for login attempts.
+const (
+	// loginMaxPerIP is the number of login attempts allowed per client IP per window.
+	loginMaxPerIP = 5
+	// loginMaxGlobal caps attempts across all clients so a distributed attack
+	// cannot burn CPU, while staying generous enough not to lock out real users.
+	loginMaxGlobal = 100
+	loginWindow    = time.Minute
+)
+
+// trustedProxies are addresses whose X-Forwarded-For header is believed.
+// nginx runs in the same container as the backend, so it connects over loopback.
+var trustedProxies = map[string]bool{
+	"127.0.0.1": true,
+	"::1":       true,
+}
+
+// clientIP returns the real client address, unwrapping X-Forwarded-For when the
+// request came from our reverse proxy. It walks the header from right to left so
+// a client-supplied fake entry cannot spoof its identity: nginx appends the true
+// remote address last, so the rightmost untrusted hop is the real client.
+func clientIP(c *fiber.Ctx) string {
+	peer := c.IP()
+	if !trustedProxies[peer] {
+		return peer
+	}
+
+	xff := c.Get("X-Forwarded-For")
+	if xff == "" {
+		return peer
+	}
+
+	hops := strings.Split(xff, ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		ip := strings.TrimSpace(hops[i])
+		if ip == "" || trustedProxies[ip] {
+			continue
+		}
+		return ip
+	}
+
+	return peer
+}
+
+// loginLimiter is a simple in-memory sliding-window limiter.
 type loginLimiter struct {
 	mu       sync.Mutex
 	attempts map[string][]time.Time
@@ -27,35 +71,71 @@ type loginLimiter struct {
 }
 
 func newLoginLimiter(max int, window time.Duration) *loginLimiter {
-	return &loginLimiter{
+	l := &loginLimiter{
 		attempts: make(map[string][]time.Time),
 		max:      max,
 		window:   window,
 	}
+	go l.janitor()
+	return l
 }
 
-// allow reports whether the IP may attempt a login now.
-func (l *loginLimiter) allow(ip string) bool {
+// janitor evicts keys with no recent attempts so the map does not grow forever.
+func (l *loginLimiter) janitor() {
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for range ticker.C {
+		l.mu.Lock()
+		cutoff := time.Now().Add(-l.window)
+		for key, times := range l.attempts {
+			recent := times[:0]
+			for _, ts := range times {
+				if ts.After(cutoff) {
+					recent = append(recent, ts)
+				}
+			}
+			if len(recent) == 0 {
+				delete(l.attempts, key)
+			} else {
+				l.attempts[key] = recent
+			}
+		}
+		l.mu.Unlock()
+	}
+}
+
+// allow reports whether key may attempt a login now.
+func (l *loginLimiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	now := time.Now()
 	cutoff := now.Add(-l.window)
-	recent := l.attempts[ip][:0]
-	for _, t := range l.attempts[ip] {
+	recent := l.attempts[key][:0]
+	for _, t := range l.attempts[key] {
 		if t.After(cutoff) {
 			recent = append(recent, t)
 		}
 	}
 	if len(recent) >= l.max {
-		l.attempts[ip] = recent
+		l.attempts[key] = recent
 		return false
 	}
-	l.attempts[ip] = append(recent, now)
+	l.attempts[key] = append(recent, now)
 	return true
 }
 
-var loginRateLimit = newLoginLimiter(5, time.Minute)
+// reset clears the counter for key, e.g. after a successful login.
+func (l *loginLimiter) reset(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.attempts, key)
+}
+
+var (
+	loginPerIP  = newLoginLimiter(loginMaxPerIP, loginWindow)
+	loginGlobal = newLoginLimiter(loginMaxGlobal, loginWindow)
+)
 
 func getJWTSecret() []byte {
 	secret := os.Getenv("JWT_SECRET")
@@ -70,7 +150,13 @@ func isAuthEnabled() bool {
 }
 
 func (h *Handler) Login(c *fiber.Ctx) error {
-	if !loginRateLimit.allow(c.IP()) {
+	ip := clientIP(c)
+	if !loginPerIP.allow(ip) {
+		c.Set("Retry-After", "60")
+		return c.Status(429).JSON(fiber.Map{"error": "Too many login attempts from this address, try again later"})
+	}
+	if !loginGlobal.allow("global") {
+		c.Set("Retry-After", "60")
 		return c.Status(429).JSON(fiber.Map{"error": "Too many login attempts, try again later"})
 	}
 
@@ -87,6 +173,10 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 	if subtle.ConstantTimeCompare([]byte(req.Password), []byte(password)) != 1 {
 		return c.Status(401).JSON(fiber.Map{"error": "Invalid password"})
 	}
+
+	// Successful login clears the counter so a legitimate user is never locked
+	// out after fixing a typo.
+	loginPerIP.reset(ip)
 
 	secret := getJWTSecret()
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
