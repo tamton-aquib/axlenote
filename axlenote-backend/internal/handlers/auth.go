@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"crypto/subtle"
+	"log"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -28,20 +30,66 @@ const (
 	loginWindow    = time.Minute
 )
 
-// trustedProxies are addresses whose X-Forwarded-For header is believed.
-// nginx runs in the same container as the backend, so it connects over loopback.
-var trustedProxies = map[string]bool{
-	"127.0.0.1": true,
-	"::1":       true,
+// trustedProxyNets are the address ranges whose X-Forwarded-For header is
+// believed. Anything private is a hop we control: nginx and the backend share a
+// container, and an upstream proxy (Caddy) reaches the container through the
+// docker bridge. Public addresses in the chain are treated as the real client.
+var trustedProxyNets = parseTrustedProxies()
+
+func parseTrustedProxies() []*net.IPNet {
+	cidrs := []string{
+		"127.0.0.0/8",    // loopback (nginx -> backend in the same container)
+		"::1/128",        // IPv6 loopback
+		"10.0.0.0/8",     // RFC1918
+		"172.16.0.0/12",  // RFC1918, covers the docker bridge (172.18.0.0/16)
+		"192.168.0.0/16", // RFC1918
+		"fc00::/7",       // IPv6 unique local
+		"fe80::/10",      // IPv6 link local
+	}
+
+	// TRUSTED_PROXIES lets a deployment extend the list without a rebuild.
+	for _, extra := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
+		if extra = strings.TrimSpace(extra); extra != "" {
+			cidrs = append(cidrs, extra)
+		}
+	}
+
+	nets := make([]*net.IPNet, 0, len(cidrs))
+	for _, cidr := range cidrs {
+		if _, network, err := net.ParseCIDR(cidr); err == nil {
+			nets = append(nets, network)
+		} else {
+			log.Printf("Warning: ignoring invalid TRUSTED_PROXIES entry %q: %v", cidr, err)
+		}
+	}
+	return nets
+}
+
+// isTrustedProxy reports whether ip is one of our own proxy hops.
+func isTrustedProxy(ipStr string) bool {
+	ip := net.ParseIP(strings.TrimSpace(ipStr))
+	if ip == nil {
+		return false
+	}
+	for _, network := range trustedProxyNets {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // clientIP returns the real client address, unwrapping X-Forwarded-For when the
-// request came from our reverse proxy. It walks the header from right to left so
-// a client-supplied fake entry cannot spoof its identity: nginx appends the true
-// remote address last, so the rightmost untrusted hop is the real client.
+// request came through our proxy chain. It walks the header from right to left
+// and returns the first hop that is not one of our own proxies, so a
+// client-supplied fake entry cannot spoof its identity: the proxies append their
+// own view to the right, and the first public address wins.
+//
+// If every hop is private (a LAN-only deployment), the leftmost entry is
+// returned so distinct internal clients still get distinct buckets.
 func clientIP(c *fiber.Ctx) string {
 	peer := c.IP()
-	if !trustedProxies[peer] {
+	if !isTrustedProxy(peer) {
 		return peer
 	}
 
@@ -53,10 +101,19 @@ func clientIP(c *fiber.Ctx) string {
 	hops := strings.Split(xff, ",")
 	for i := len(hops) - 1; i >= 0; i-- {
 		ip := strings.TrimSpace(hops[i])
-		if ip == "" || trustedProxies[ip] {
+		if ip == "" {
 			continue
 		}
-		return ip
+		if !isTrustedProxy(ip) {
+			return ip
+		}
+	}
+
+	// All hops are internal: fall back to the leftmost non-empty entry.
+	for _, hop := range hops {
+		if ip := strings.TrimSpace(hop); ip != "" {
+			return ip
+		}
 	}
 
 	return peer
@@ -152,10 +209,12 @@ func isAuthEnabled() bool {
 func (h *Handler) Login(c *fiber.Ctx) error {
 	ip := clientIP(c)
 	if !loginPerIP.allow(ip) {
+		log.Printf("Login rate limit hit for %s (peer %s, xff %q)", ip, c.IP(), c.Get("X-Forwarded-For"))
 		c.Set("Retry-After", "60")
 		return c.Status(429).JSON(fiber.Map{"error": "Too many login attempts from this address, try again later"})
 	}
 	if !loginGlobal.allow("global") {
+		log.Printf("Global login rate limit hit (peer %s, xff %q)", c.IP(), c.Get("X-Forwarded-For"))
 		c.Set("Retry-After", "60")
 		return c.Status(429).JSON(fiber.Map{"error": "Too many login attempts, try again later"})
 	}

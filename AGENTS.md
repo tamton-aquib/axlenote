@@ -39,7 +39,7 @@ Applied inline at startup in `cmd/api/main.go` — no migration CLI. The backend
 - `internal/scheduler/` — hourly background reminder notification loop
 - `internal/notification/` — notification delivery (e.g. MQTT/HTTP, controlled by `NOTIFY_*` env vars)
 - `internal/services/` and `internal/models/` are unused — business logic lives in handlers, models come from sqlc codegen
-- `POST /api/v1/login` is rate-limited in memory: 5 attempts/minute per client IP plus a 100/minute global backstop. The real client IP comes from `X-Forwarded-For` (rightmost untrusted hop) because nginx fronts the backend over loopback.
+- `POST /api/v1/login` is rate-limited in memory: 5 attempts/minute per client IP plus a 100/minute global backstop. The real client IP is the first non-private hop in `X-Forwarded-For` (loopback and RFC1918 hops are trusted proxies, since nginx and the docker bridge sit in front of the backend). Extend the trusted ranges with `TRUSTED_PROXIES` (comma-separated CIDRs) if the deployment adds more proxies.
 
 ### Commands
 
